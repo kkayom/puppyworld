@@ -24,8 +24,9 @@ const FX = {
     horn(t, .2, 440); horn(t + .24, .75, 587); for (const [i, at] of [.05, .42, .78].entries()) { hiss(t + at, .09, .34 - i * .06, 'bandpass', 1500 + i * 500, .7); hiss(t + at + .02, .5, .05, 'highpass', 5200, .7); }
     [1047, 1319, 1568, 2093, 2637].forEach((f, i) => tone('triangle', f, t + .3 + i * .085, .42, .075)); for (let i = 0; i < 14; i++) tone('sine', 2400 + R() * 2600, t + .6 + R() * .8, .1, .022);
   },
-  grass(t, g) { for (let i = 0; i < 3; i++) hiss(t + i * .018 + R() * .012, .05 + R() * .04, (.14 + R() * .07) * g, 'bandpass', 2600 + R() * 2200, .9); hiss(t, .06, .16 * g, 'lowpass', 420); }, // 사박
-  snow(t, g) { hiss(t, .13, .3 * g, 'bandpass', 700, 1.2, { to: 1500 }); for (let i = 0; i < 7; i++) hiss(t + .01 + i * .015 + R() * .01, .018, (.2 + R() * .2) * g, 'bandpass', 1500 + R() * 1900, 3); }, // 뽀드득
+  // 잔디는 '사각', 눈은 '뽀득'. 두 번에 나눠 밟히는 느낌으로 짧게 냅니다
+  grass(t, g) { for (const [at, k] of [[0, 1], [.055, .7]]) { hiss(t + at, .045, .2 * g * k, 'bandpass', 3100 + R() * 900, 1.1, { to: 4600, a: .006 }); for (let i = 0; i < 3; i++) hiss(t + at + R() * .035, .012, .16 * g * k, 'highpass', 4200, .7, { a: .001 }); } hiss(t, .05, .14 * g, 'lowpass', 380); },
+  snow(t, g) { const f = 520 + R() * 90; for (const [at, len, a, b, k] of [[0, .075, f, f * 1.5, 1], [.085, .06, f * 1.7, f * 1.15, .8]]) { hiss(t + at, len, 1.5 * g * k, 'bandpass', a, 9, { to: b, a: .008 }); hiss(t + at, len, .8 * g * k, 'bandpass', a * 2.1, 7, { to: b * 2.1, a: .008 }); for (let i = 0; i < 5; i++) hiss(t + at + i * len / 5 + R() * .006, .009, (.2 + R() * .16) * g * k, 'bandpass', 2000 + R() * 1800, 2, { a: .001 }); } hiss(t, .07, .16 * g, 'lowpass', 300); },
   wood(t, g) { tone('sine', 165 + R() * 20, t, .09, .3 * g, { to: 82, a: .003 }); hiss(t, .025, .11 * g, 'bandpass', 1300 + R() * 300, 1.5); }, // 톡톡
 };
 export function play(k, g = 1) { if (ready() && g > .03) FX[k](now() + .01, g); }

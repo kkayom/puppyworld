@@ -371,17 +371,25 @@ $('binv').onclick = async () => {
 };
 
 // ---------- 소리 ----------
-// 누르면 노래를 켜고 끄고, 꾹 누르면 볼륨과 곡 고르기가 나옵니다. 노래 플레이어는 Spotify 것이라 볼륨을 바꿀 수 없습니다
-snd.volume(store.get('vol', .7)); const bs = $('bsnd'), sp = $('sndp');
-let shown = -1; const bgm = makeBgm({ holder: $('spot'), state: s => { bs.classList.toggle('on', s.playing); bs.setAttribute('aria-label', s.playing ? '노래 끄기' : '노래 켜기'); $('songs').querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', i === s.song)); if (s.song !== shown) { shown = s.song; const b = $('songs').children[shown]; if (b) $('songs').scrollTop = b.offsetTop - 46; } } });
-SONGS.forEach(([, n, a], i) => { const b = el('button', 'pill'); b.append(n, el('small', '', a)); b.onclick = () => { store.set('bgm', 1); bgm.song(i); }; $('songs').append(b); });
-const panel = v => { sp.classList.toggle('open', v); sp.inert = !v; if (v) { closePops(); social.closeWho(); bgm.load(); } }; panel(false);
-let holdS = 0, held = false, tryT = 0; const stopS = () => clearTimeout(holdS);
+// 누르면 노래를 켜고 끄고, 꾹 누르면 음악과 효과음 볼륨, 곡 목록이 나옵니다
+snd.volume(store.get('vol', .7)); const bs = $('bsnd'), sp = $('sndp'), tv = $('tv'); let shown = -1;
+const bgm = makeBgm({ holder: $('spot'), volume: store.get('mvol', .35), state: s => {
+  bs.classList.toggle('on', s.playing); bs.setAttribute('aria-label', s.playing ? '노래 끄기' : '노래 켜기'); tv.classList.toggle('open', s.want || s.playing); $('tvn').textContent = SONGS[s.song][1];
+  $('songs').querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', i === s.song)); if (s.song !== shown) { shown = s.song; const b = $('songs').children[shown]; if (b) $('songs').scrollTop = b.offsetTop - 46; } } });
+SONGS.forEach(([, n, a], i) => { const b = el('button', 'pill'); b.append(n, el('small', '', a)); b.onclick = () => { store.set('bgm', 1); bgm.song(i); check(); }; $('songs').append(b); });
+const panel = v => { sp.classList.toggle('open', v); sp.inert = !v; document.body.dataset.snd = v ? 1 : 0; if (v) { closePops(); social.closeWho(); bgm.load(); } }; panel(false); $('sndx').onclick = () => panel(false);
+let holdS = 0, held = false, tryT = 0; const stopS = () => clearTimeout(holdS), quiet = () => { clearTimeout(tryT); bgm.off(); store.set('bgm', 0); };
+const check = () => { clearTimeout(tryT); tryT = setTimeout(() => { if (bgm.want && !bgm.playing) toast('작은 화면의 재생 버튼을 눌러주세요'); }, 6000); };
 bs.addEventListener('pointerdown', e => { if (e.button) return; held = false; stopS(); holdS = setTimeout(() => { held = true; navigator.vibrate?.(12); panel(true); }, 450); }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) bs.addEventListener(n, stopS);
 bs.addEventListener('contextmenu', e => { e.preventDefault(); stopS(); panel(true); held = true; });
-bs.onclick = () => { if (held) { held = false; return; } clearTimeout(tryT); if (bgm.playing || bgm.want) { bgm.off(); store.set('bgm', 0); return; } store.set('bgm', 1); bgm.on(); tryT = setTimeout(() => { if (bgm.want && !bgm.playing) { panel(true); toast('플레이어의 재생 버튼을 눌러주세요'); } }, 4500); };
-document.addEventListener('pointerdown', e => { if (sp.classList.contains('open') && !sp.contains(e.target) && !bs.contains(e.target)) panel(false); }, true);
-const vol = $('vol'), volUI = () => { vol.style.setProperty('--v', vol.value + '%'); }; vol.value = Math.round(snd.volume() * 100); volUI(); vol.oninput = () => { snd.volume(vol.value / 100); volUI(); }; vol.onchange = () => { store.set('vol', vol.value / 100); snd.play('enter', .8); };
+bs.onclick = () => { if (held) { held = false; return; } if (bgm.playing || bgm.want) return quiet(); store.set('bgm', 1); bgm.on(); check(); };
+document.addEventListener('pointerdown', e => { if (sp.classList.contains('open') && !sp.contains(e.target) && !bs.contains(e.target) && !tv.contains(e.target)) panel(false); }, true);
+const slide = (id, v, live, done) => { const r = $(id), ui = () => r.style.setProperty('--v', r.value + '%'); r.value = Math.round(v * 100); ui(); r.oninput = () => { live(r.value / 100); ui(); }; r.onchange = () => done(r.value / 100); };
+slide('mvol', store.get('mvol', .35), v => bgm.volume(v), v => store.set('mvol', v)); slide('vol', snd.volume(), v => snd.volume(v), v => { store.set('vol', v); snd.play('enter', .8); });
+if (/iP(hone|ad|od)/.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) { $('mvol').disabled = true; $('ios').hidden = false; } // 아이폰은 웹에서 음악 볼륨을 바꿀 수 없습니다
+// 노래가 나오는 작은 화면: 끌어서 옮기고, ✕를 누르면 노래도 꺼집니다
+{ const put = (x, y) => { tv.style.left = clamp(x, 6, Math.max(6, innerWidth - 214)) + 'px'; tv.style.top = clamp(y, 6, Math.max(6, innerHeight - 244)) + 'px'; tv.style.right = tv.style.bottom = 'auto'; }, at = store.get('tv', null); if (Array.isArray(at)) put(num(at[0]) * innerWidth, num(at[1]) * innerHeight);
+  const h = $('tvh'); let g = null; h.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; const r = tv.getBoundingClientRect(); g = [e.clientX - r.left, e.clientY - r.top]; h.setPointerCapture(e.pointerId); }); h.addEventListener('pointermove', e => { if (g) put(e.clientX - g[0], e.clientY - g[1]); }); for (const n of ['pointerup', 'pointercancel']) h.addEventListener(n, () => { if (!g) return; g = null; const r = tv.getBoundingClientRect(); store.set('tv', [r.left / innerWidth, r.top / innerHeight]); }); addEventListener('resize', () => { if (tv.style.left) { const r = tv.getBoundingClientRect(); put(r.left, r.top); } }); $('tvx').onclick = quiet; $('tvn2').onclick = () => { store.set('bgm', 1); bgm.next(); check(); }; }
 
 // ---------- 시작 ----------
 let me;
@@ -394,7 +402,7 @@ $('nameform').addEventListener('submit', e => { e.preventDefault(); const n = cl
 $('sexform').addEventListener('submit', e => {
   e.preventDefault(); const n = clean($('nick').value, 8); if (!n || busy) return;
   $('nick').blur(); scrollTo(0, 0); store.set('nick', n); S.n = n; me.since = Date.now(); naming(me, n); busy = true; $('iris').classList.add('on');
-  setTimeout(() => { $('start').hidden = true; hud.hidden = false; mode = 'play'; me.pos.set(-1.1 + Math.random() * 1.45, 0, -2.9 + Math.random() * .6); collide(me.pos); me.h = 0; camSet(0, .26, 6.2, true); C.dist = 10; camera(0); $('iris').classList.remove('on'); enteredAt = performance.now(); busy = false; join(); where(); announce(`${n}님이 퍼피월드에 입장했습니다`); snd.play('enter'); wet(); if (store.get('bgm', 1)) bgm.on(); setTimeout(() => { act(me, 'bow'); net.act('bow'); }, 900); if (!store.get('tip', 0)) { store.set('tip', 1); setTimeout(() => toast(matchMedia('(pointer: coarse)').matches ? '화면 왼쪽 아래를 누른 채 끌면 걸어요' : '방향키나 WASD로 걷고, Shift를 누르면 뛰어요'), 1800); } if (link === 'off') toast(WHY.off); for (const a of others.values()) line('', `${a.name}님이 함께 있어요`); }, 320);
+  setTimeout(() => { $('start').hidden = true; hud.hidden = false; mode = 'play'; me.pos.set(-1.1 + Math.random() * 1.45, 0, -2.9 + Math.random() * .6); collide(me.pos); me.h = 0; camSet(0, .26, 6.2, true); C.dist = 10; camera(0); $('iris').classList.remove('on'); enteredAt = performance.now(); busy = false; join(); where(); announce(`${n}님이 퍼피월드에 입장했습니다`); snd.play('enter'); wet(); if (store.get('bgm', 1)) { bgm.on(); check(); } setTimeout(() => { act(me, 'bow'); net.act('bow'); }, 900); if (!store.get('tip', 0)) { store.set('tip', 1); setTimeout(() => toast(matchMedia('(pointer: coarse)').matches ? '화면 왼쪽 아래를 누른 채 끌면 걸어요' : '방향키나 WASD로 걷고, Shift를 누르면 뛰어요'), 1800); } if (link === 'off') toast(WHY.off); for (const a of others.values()) line('', `${a.name}님이 함께 있어요`); }, 320);
 });
 let last = 0, netT = 0, key = '';
 function frame(t) {

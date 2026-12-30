@@ -5,6 +5,7 @@ import { Avatar, loadAvatars, useRenderer, tex, EXPR, PARTS, CW, CH } from './av
 import { makeInside, makeOutside, ROOM, DOORZ, HOUSE, YARD } from './world.js';
 import { makeSky, okEnv, TIMES, WEATHERS } from './sky.js';
 import { makeSocial, crownIcon, svg } from './social.js';
+import { makeBot, BOT } from './bot.js';
 
 const LOADING_MS = 7000, BUBBLE_MS = 10000;
 const $ = id => document.getElementById(id), el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
@@ -242,6 +243,15 @@ function skyBar() {
   $('swea').replaceChildren(...Object.entries(WEATHERS).map(([k, n]) => mk(k, n, env.w === k, () => { env = okEnv({ ...env, w: env.w === k ? '' : k }); })));
 }
 
+// 테스트 친구 부르기, 보내기 (서버장 화면에만 보입니다)
+$('bbot').onclick = async () => {
+  if (bot) { bot.quit(); bot = null; } else {
+    const o = await self.puppyWeb.opened; if (!editable || bot) return;
+    bot = makeBot({ my: o.my, me: () => me, zone: () => zone, state: () => S.P, free: collide, still: () => social.at()?.bot || mode === 'furn', send: s => peer({ peer: BOT, presence: s }), leave: () => gone({ peer: BOT }) });
+  }
+  $('bbot').textContent = bot ? '테스트 친구 보내기' : '테스트 친구 부르기'; $('bbot').classList.toggle('on', !!bot);
+};
+
 // ---------- 옷장 ----------
 const SLOTS = [['set', '세트'], ['hair', '헤어'], ['face', '얼굴'], ['deco', '얼굴장식'], ['top', '상의'], ['out', '아우터'], ['bot', '하의'], ['leg', '스타킹'], ['sock', '양말'], ['shoe', '신발'], ['bag', '가방'], ['hand', '손 악세서리'], ['ear', '귀걸이']];
 const BLACK = { hair: 'long', out: 'coat', bot: 'pleat', leg: 'tights', sock: 'warmer', shoe: 'boots', bag: 'bag', ear: 'hoop' }, SETS = { basic: ['기본', {}], black: ['블랙 코트', BLACK] };
@@ -308,18 +318,18 @@ $('wdone').onclick = () => { mode = 'play'; $('ward').hidden = true; hud.hidden 
 const others = new Map(); let room = null, db = null, uid = null;
 const S = { n: '', ms: [], id: 0, P: {} };
 const net = {
-  send(p) { Object.assign(S.P, p); room?.presence({ ...S.P }).catch(() => {}); }, // 움직임만 보내도 이름과 옷이 늘 같이 가도록 전체 상태를 보냅니다
+  send(p) { Object.assign(S.P, p); room?.presence({ ...S.P }).catch(() => {}); if (bot) setTimeout(() => bot?.hear(), 0); }, // 움직임만 보내도 이름과 옷이 늘 같이 가도록 전체 상태를 보냅니다
   say(t) { S.ms = [...S.ms, [++S.id, t]].slice(-3); this.send({ ms: S.ms }); }, act(k) { this.send({ ac: [++S.id, k] }); }, emo(k) { this.send({ em: [++S.id, k] }); }, look() { if (S.n) this.send({ k: { ...look } }); if (db && uid) db.doc(`data/users/${uid}/look`).set({ look, name: S.n || store.get('nick', '') }).catch(() => {}); },
   pos() { if (!S.n) return; this.send({ z: zone, p: [+me.pos.x.toFixed(2), +me.pos.z.toFixed(2), +(me.h % 6.2832).toFixed(2), +me.speed.toFixed(1)] }); },
   saveLayout(v) { if (db && editable) db.doc('world/layout').set({ json: JSON.stringify(v) }).catch(() => toast('배치를 저장하지 못했어요. 잠시 뒤 다시 옮겨주세요')); },
 };
-let enteredAt = 0;
+let enteredAt = 0, bot = null; const real = () => [...others.values()].filter(a => !a.bot);
 // 연결 상태: wait 연결 중, on 연결됨, off 이 사람은 연결할 수 없음 (공개 링크나 로그아웃 상태)
 let link = 'wait', dropT; const setLink = s => { if (link === s) return; link = s; where(); if (s === 'off' && enteredAt) toast(WHY.off); };
 const WHY = { wait: '친구들과 연결하는 중이에요', on: '연결됐어요. 친구가 초대받은 이메일로 로그인하고 들어오면 보여요', off: '지금은 혼자 놀기예요. 친구와 만나려면 둘 다 Claude에 로그인하고, 초대 메일로 들어와야 해요', ...self.puppyWeb?.why };
 function peer(p) {
   const s = p.presence || {}; if (p.sameTab) return; social.heard(p.peer, s); const n = clean(s.n, 8); let a = others.get(p.peer); if (!n) return;
-  if (!a) { a = new Avatar(true); a.obj.visible = false; a.seen = { ms: 0, ac: 0, em: 0 }; for (const [i] of Array.isArray(s.ms) ? s.ms : []) a.seen.ms = Math.max(a.seen.ms, num(i)); a.seen.ac = num(s.ac?.[0]); a.seen.em = num(s.em?.[0]); a.first = true; a.peer = p.peer; a.crown = !!p.owner; naming(a, n); scene.add(a.obj); others.set(p.peer, a); if (enteredAt) { if (performance.now() - enteredAt > 3500) announce(`${n}님이 입장했습니다`); else line('', `${n}님이 함께 있어요`); } where(); }
+  if (!a) { a = new Avatar(true); a.obj.visible = false; a.seen = { ms: 0, ac: 0, em: 0 }; for (const [i] of Array.isArray(s.ms) ? s.ms : []) a.seen.ms = Math.max(a.seen.ms, num(i)); a.seen.ac = num(s.ac?.[0]); a.seen.em = num(s.em?.[0]); a.first = true; a.peer = p.peer; a.bot = p.peer === BOT; a.crown = !!p.owner; naming(a, n); scene.add(a.obj); others.set(p.peer, a); if (enteredAt) { if (performance.now() - enteredAt > 3500) announce(`${n}님이 입장했습니다`); else line('', `${n}님이 함께 있어요`); } where(); }
   if (a.name !== n || a.crown !== !!p.owner) { a.crown = !!p.owner; naming(a, n); } a.since = num(s.t0); a.rec = s.rec;
   const k = JSON.stringify(s.k ?? {}); if (k !== a.k) { a.k = k; a.look(okLook(s.k)); }
   a.zone = s.z === 'in' ? 'in' : 'out'; if (Array.isArray(s.p)) { const B = a.zone === 'in' ? ROOM : 12; a.to = [clamp(num(s.p[0]), -B, B), clamp(num(s.p[1]), -B, B), num(s.p[2]), clamp(num(s.p[3]), 0, 4)]; if (a.first) { a.pos.set(a.to[0], 0, a.to[1]); a.h = a.to[2]; a.first = false; } }
@@ -336,8 +346,8 @@ async function connect() {
 }
 async function mineLook() { if (!db || !uid || localStorage.getItem('puppy.look')) return; const s = await db.doc(`data/users/${uid}/look`).get().catch(() => null); if (s?.exists && !S.n) { const v = s.data(); look = okLook(v.look); dress(); drawFaces(); if (!$('nick').value) $('nick').value = clean(v.name, 8); } }
 const join = () => net.send({ n: S.n, k: { ...look }, z: zone, p: [me.pos.x, me.pos.z, 0, 0], ms: S.ms, t0: Date.now(), rec: social.rec() });
-function where() { const w = $('where'), n = others.size + 1; w.dataset.s = link; w.textContent = link === 'on' ? n + '명' : link === 'off' ? '혼자' : '연결 중'; w.setAttribute('aria-label', `이 서버에 ${n}명 접속 중`); }
-$('where').onclick = () => toast(others.size ? `지금 ${others.size + 1}명 접속 중: ` + [me.name, ...[...others.values()].map(a => a.name)].join(', ') : WHY[link]);
+function where() { const w = $('where'), n = real().length + 1; w.dataset.s = link; w.textContent = link === 'on' ? n + '명' : link === 'off' ? '혼자' : '연결 중'; w.setAttribute('aria-label', `이 서버에 ${n}명 접속 중`); }
+$('where').onclick = () => toast(real().length ? `지금 ${real().length + 1}명 접속 중: ` + [me.name, ...real().map(a => a.name)].join(', ') : WHY[link]);
 
 // ---------- 친구 초대 (링크) ----------
 $('binv').onclick = async () => {

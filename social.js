@@ -2,9 +2,10 @@
 export const svg = p => { const t = document.createElement('template'); t.innerHTML = `<svg viewBox="0 0 24 24">${p}</svg>`; return t.content.firstChild; };
 export const crownIcon = () => { const t = document.createElement('template'); t.innerHTML = '<svg class="cr" viewBox="0 0 22 20" role="img" aria-label="서버장"><path d="M2 5.500 6.500 10 11 2l4.500 8L20 5.500 18.500 18h-15z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>'; return t.content.firstChild; };
 const HANDS = { r: ['✊', '바위'], s: ['✌️', '가위'], p: ['🖐️', '보'] }, BEAT = { r: 's', s: 'p', p: 'r' }, GAMES = { rps: '가위바위보', omok: '오목' };
-const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, '0')).join('');
-const hash = async t => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t))).slice(0, 12), b => b.toString(16).padStart(2, '0')).join('');
-const N = 15;
+export const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, '0')).join('');
+export const hash = async t => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t))).slice(0, 12), b => b.toString(16).padStart(2, '0')).join('');
+export const N = 15;
+export const line5 = (set, c) => { const x = c % N, y = c / N | 0; for (const [a, b] of [[1, 0], [0, 1], [1, 1], [1, -1]]) { const l = [c]; for (const s of [1, -1]) for (let k = 1; k < N; k++) { const X0 = x + a * k * s, Y0 = y + b * k * s; if (X0 < 0 || Y0 < 0 || X0 >= N || Y0 >= N || !set.has(Y0 * N + X0)) break; l.push(Y0 * N + X0); } if (l.length > 4) return l; } return null; };
 
 export function makeSocial(X) {
   const { $, el, toast, clean, store, net, others } = X, root = $('social'), btn = (c, t, f) => { const b = el('button', c, t); b.type = 'button'; b.onclick = f; return b; };
@@ -33,7 +34,7 @@ export function makeSocial(X) {
   const time = t => new Date(t).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
   function profile(a) {
     const b = el('div', 'box pf'), c = el('canvas'), h = el('h2'), d = el('dl'), r = a === X.me() ? rec() : (Array.isArray(a.rec) ? a.rec : []).slice(0, 3).map(v => Math.max(0, v | 0)); X.shot(a, c); h.append(nameEl(a));
-    const rows = [['성별', X.gender(a)], ['지금 있는 곳', X.zoneOf(a) === 'in' ? '집 안' : '집 앞'], ['입장한 시각', a.since > 1e12 ? time(a.since) : '방금'], ['미니게임', `${r[0] || 0}승 ${r[1] || 0}패 ${r[2] || 0}무`]]; if (a.crown) rows.unshift(['역할', '서버장']);
+    const rows = [['성별', X.gender(a)], ['지금 있는 곳', X.zoneOf(a) === 'in' ? '집 안' : '집 앞'], ['입장한 시각', a.since > 1e12 ? time(a.since) : '방금'], ['미니게임', `${r[0] || 0}승 ${r[1] || 0}패 ${r[2] || 0}무`]]; if (a.bot) rows.unshift(['역할', '테스트 친구']); if (a.crown) rows.unshift(['역할', '서버장']);
     for (const [k, v] of rows) d.append(el('dt', '', k), el('dd', '', v)); b.append(c, h, d);
     b.append(a === X.me() ? btns(btn('', '닫기', shut)) : btns(btn('', '닫기', shut), btn('go', '미니게임', () => pickGame(a)))); show(b, shut);
   }
@@ -70,7 +71,7 @@ export function makeSocial(X) {
     }
   }
   function gone(peer) { st.delete(peer); if (target?.peer === peer) closeWho(); if (ask?.peer === peer) { ask = null; shut(); } if (G?.opp === peer) { if (G.st === 'ask') { quit(); toast('상대가 나갔어요'); } else { G.away = true; step(); } } }
-  function finish(w) { if (G.done.has(G.r)) return; G.done.add(G.r); const r = rec(); r[w > 0 ? 0 : w < 0 ? 1 : 2]++; store.set('rec', r); push(); }
+  function finish(w) { if (G.done.has(G.r)) return; G.done.add(G.r); if (others.get(G.opp)?.bot) return; const r = rec(); r[w > 0 ? 0 : w < 0 ? 1 : 2]++; store.set('rec', r); push(); }
   function again() { G.r++; G.d = Object.fromEntries(Object.entries(G.d).filter(([k]) => +k >= G.r - 1)); ghost = null; push(); step(); }
   function step() { // 바뀐 것이 있을 때만 다시 그립니다
     if (!G || G.st !== 'on') return; const f = foe(), k = JSON.stringify([G.r, G.d, G.res, G.away, ghost, f?.r, f?.d, foeName()]); if (k === G.key) return; G.key = k; if (G.k === 'rps') rps(); else omok(); }
@@ -90,7 +91,6 @@ export function makeSocial(X) {
   }
 
   // 오목: 각자 자기가 둔 자리만 알려주고, 두 목록을 합쳐 판을 만듭니다. 다섯 개 이상 이어지면 이깁니다
-  const line5 = (set, c) => { const x = c % N, y = c / N | 0; for (const [a, b] of [[1, 0], [0, 1], [1, 1], [1, -1]]) { const l = [c]; for (const s of [1, -1]) for (let k = 1; k < N; k++) { const X0 = x + a * k * s, Y0 = y + b * k * s; if (X0 < 0 || Y0 < 0 || X0 >= N || Y0 >= N || !set.has(Y0 * N + X0)) break; l.push(Y0 * N + X0); } if (l.length > 4) return l; } return null; };
   function board() {
     const r = G.r, a = G.d[r] || [], raw = round(foe(), r) ?? G.last?.[r] ?? [], h = []; if (Array.isArray(raw)) for (const c of raw.slice(0, 113)) if (Number.isInteger(c) && c >= 0 && c < N * N && !a.includes(c) && !h.includes(c)) h.push(c);
     if (h.length) G.last = { [r]: h }; const f = (r % 2 === 0) === G.first, cap = f ? a.length : a.length + 1, his = h.slice(0, cap), A = new Set(a), B = new Set(his), w = a.length && line5(A, a.at(-1)), l = !w && his.length && line5(B, his.at(-1)), full = a.length + his.length >= N * N;

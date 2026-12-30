@@ -6,7 +6,9 @@
 #sexgo{display:grid;grid-template-columns:auto 1fr;gap:10px}#start #sexback{background:rgba(255,255,255,.75);color:inherit;padding:0 20px;box-shadow:none}
 .cr{width:11px;height:10px;margin-right:4px;vertical-align:-1px;fill:currentColor;overflow:visible}.nm .cr{filter:drop-shadow(0 0 1px #40313a) drop-shadow(0 1px 1px #40313a)}
 /* 시간과 날씨 */
-#sky{position:fixed;z-index:14;left:10px;right:10px;top:calc(12px + var(--st));display:flex;justify-content:center;gap:8px}
+#sky{position:fixed;z-index:14;left:10px;right:10px;top:calc(12px + var(--st));display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+#bbot{height:40px;background:rgba(255,255,255,.85);box-shadow:0 4px 14px rgba(80,45,60,.18)}#bbot.on{background:var(--ink)}
+@media (max-width:640px){#bbot{margin:0 30%}}
 #sky>div{display:flex;border-radius:26px;padding:4px;gap:2px}#sky .ic{width:42px;height:42px}#sky .ic svg{width:24px;height:24px}
 @media (max-width:350px){#sky .ic{width:36px}}
 /* 캐릭터를 눌렀을 때 */

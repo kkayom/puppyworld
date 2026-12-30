@@ -357,8 +357,11 @@ async function connect() {
 }
 async function mineLook() { if (!db || !uid || localStorage.getItem('puppy.look')) return; const s = await db.doc(`data/users/${uid}/look`).get().catch(() => null); if (s?.exists && !S.n) { const v = s.data(); look = okLook(v.look); dress(); drawFaces(); if (!$('nick').value) $('nick').value = clean(v.name, 8); } }
 const join = () => net.send({ n: S.n, k: { ...look }, z: zone, p: [me.pos.x, me.pos.z, 0, 0], ms: S.ms, t0: Date.now(), rec: social.rec() });
-function where() { const w = $('where'), n = real().length + 1; w.dataset.s = link; w.textContent = link === 'on' ? n + '명' : link === 'off' ? '혼자' : '연결 중'; w.setAttribute('aria-label', `이 서버에 ${n}명 접속 중`); }
-$('where').onclick = () => toast(real().length ? `지금 ${real().length + 1}명 접속 중: ` + [me.name, ...real().map(a => a.name)].join(', ') : WHY[link]);
+function where() { const w = $('where'), n = real().length + 1; w.dataset.s = link; w.textContent = link === 'on' ? n + '명' : link === 'off' ? '혼자' : '연결 중'; w.setAttribute('aria-label', `이 서버에 ${n}명 접속 중`); if (!$('people').hidden) people(true); }
+// 인원을 누르면 접속 중인 닉네임이 나옵니다
+const people = v => { const L = $('people'); L.hidden = !v; $('where').setAttribute('aria-expanded', v); if (!v) return; const row = (a, mine) => { const p = el('p'); if (a.crown) p.append(crownIcon()); p.append(a.name); if (mine) p.append(el('small', '', '나')); return p; }; L.replaceChildren(row(me, true), ...real().sort((a, b) => b.crown - a.crown).map(a => row(a))); if (link !== 'on') L.append(el('p', 'why', WHY[link])); };
+$('where').onclick = () => { const v = $('people').hidden; closePops(); people(v); };
+document.addEventListener('pointerdown', e => { if (!$('people').hidden && !$('info').contains(e.target)) people(false); }, true);
 
 // ---------- 친구 초대 (링크) ----------
 $('binv').onclick = async () => {
@@ -391,7 +394,7 @@ $('nameform').addEventListener('submit', e => { e.preventDefault(); const n = cl
 $('sexform').addEventListener('submit', e => {
   e.preventDefault(); const n = clean($('nick').value, 8); if (!n || busy) return;
   $('nick').blur(); scrollTo(0, 0); store.set('nick', n); S.n = n; me.since = Date.now(); naming(me, n); busy = true; $('iris').classList.add('on');
-  setTimeout(() => { $('start').hidden = true; hud.hidden = false; mode = 'play'; me.pos.set(0, 0, -2.9); me.h = 0; camSet(0, .26, 6.2, true); C.dist = 10; camera(0); $('iris').classList.remove('on'); enteredAt = performance.now(); busy = false; join(); where(); announce(`${n}님이 퍼피월드에 입장했습니다`); snd.play('enter'); wet(); if (store.get('bgm', 1)) bgm.on(); setTimeout(() => { act(me, 'bow'); net.act('bow'); }, 900); if (!store.get('tip', 0)) { store.set('tip', 1); setTimeout(() => toast(matchMedia('(pointer: coarse)').matches ? '화면 왼쪽 아래를 누른 채 끌면 걸어요' : '방향키나 WASD로 걷고, Shift를 누르면 뛰어요'), 1800); } if (link === 'off') toast(WHY.off); for (const a of others.values()) line('', `${a.name}님이 함께 있어요`); }, 320);
+  setTimeout(() => { $('start').hidden = true; hud.hidden = false; mode = 'play'; me.pos.set((Math.random() - .5) * 2, 0, -2.6 + Math.random() * .7); collide(me.pos); me.h = 0; camSet(0, .26, 6.2, true); C.dist = 10; camera(0); $('iris').classList.remove('on'); enteredAt = performance.now(); busy = false; join(); where(); announce(`${n}님이 퍼피월드에 입장했습니다`); snd.play('enter'); wet(); if (store.get('bgm', 1)) bgm.on(); setTimeout(() => { act(me, 'bow'); net.act('bow'); }, 900); if (!store.get('tip', 0)) { store.set('tip', 1); setTimeout(() => toast(matchMedia('(pointer: coarse)').matches ? '화면 왼쪽 아래를 누른 채 끌면 걸어요' : '방향키나 WASD로 걷고, Shift를 누르면 뛰어요'), 1800); } if (link === 'off') toast(WHY.off); for (const a of others.values()) line('', `${a.name}님이 함께 있어요`); }, 320);
 });
 let last = 0, netT = 0, key = '';
 function frame(t) {

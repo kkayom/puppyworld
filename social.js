@@ -17,8 +17,8 @@ export function makeSocial(X) {
   const btns = (...b) => { const d = el('div', 'btns'); d.append(...b); return d; };
 
   // ---------- 캐릭터를 누르면 나오는 아이콘 ----------
-  let target = null, whoEl = null;
-  const closeWho = () => { target = null; whoEl?.remove(); whoEl = null; };
+  let target = null, whoEl = null, whoT = 0; // 7초 동안 아무것도 안 누르면 스르르 사라집니다
+  const closeWho = () => { clearTimeout(whoT); target = null; whoEl?.remove(); whoEl = null; };
   function who(a) {
     closeWho(); X.closePops(); target = a; whoEl = el('div'); whoEl.id = 'who';
     const mk = (n, p, f) => { const b = btn('', null, () => { closeWho(); f(); }), i = el('span', 'ic glass'); i.append(svg(p)); b.append(i, n); return b; };
@@ -26,7 +26,7 @@ export function makeSocial(X) {
     if (a === X.me()) whoEl.append(mk('옷장', '<path d="M12 9V7.600a2.100 2.100 0 1 0-2.100-2.100"/><path d="m12 9 8.600 6.600A1.400 1.400 0 0 1 19.700 18H4.300a1.400 1.400 0 0 1-.9-2.400z"/>', X.wardrobe), mk('업데이트', '<path d="M5 10v4h3l7 4V6l-7 4zM18 9.500a3.500 3.500 0 0 1 0 5M8 14v5h3v-3.500"/>', news));
     else whoEl.append(mk('미니게임', '<path d="M7.500 7.500h9a5 5 0 0 1 4.800 6.300l-.8 2.900a2.300 2.300 0 0 1-4 .8L15 15.500H9l-1.500 2a2.300 2.300 0 0 1-4-.8l-.8-2.900a5 5 0 0 1 4.800-6.300zM8 10v3M6.500 11.500h3M15.500 10.500v.1M17.500 12.700v.1"/>', () => pickGame(a)), mk('행동', '<path d="M8 11V5.500a1.500 1.500 0 0 1 3 0V10M11 10V4.200a1.500 1.500 0 0 1 3 0V10M14 10V5.500a1.500 1.500 0 0 1 3 0V13M8 11V9.500a1.500 1.500 0 0 0-3 0V14.500a6 6 0 0 0 12 0V13"/>', () => actions(a)));
     if (a !== X.me() && rs?.owner) whoEl.append(mk('역할변경', '<path d="M4.500 12.500V5.500a1 1 0 0 1 1-1h7l7.500 7.500-8 8z"/><path d="M8.500 8.500v.1"/>', () => editRole(a)));
-    whoEl.style.visibility = 'hidden'; root.append(whoEl);
+    whoEl.style.visibility = 'hidden'; root.append(whoEl); const w = whoEl; whoT = setTimeout(() => { w.classList.add('bye'); whoT = setTimeout(() => { if (whoEl === w) closeWho(); }, 450); }, 7000);
   }
   // ---------- 역할: 서버장이 친구에게 붙여줍니다 ----------
   let rs = null, myUid = '', botRole = ''; const heardRole = new Map(), NONE = '-', stampOf = e => e.u || e.t;

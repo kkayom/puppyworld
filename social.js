@@ -111,7 +111,7 @@ export function makeSocial(X) {
   }
 
   // ---------- 방명록 ----------
-  let bk = null, panel = null, reply = null, edit = null, menu = null, hold = 0; const dot = $('bbook').querySelector('i');
+  let bk = null, panel = null, reply = null, edit = null, menu = null, hold = 0; const opened = new Set(); const dot = $('bbook').querySelector('i');
   const fresh = () => { if (!bk) return; const l = bk.list(), t = l.reduce((m, e) => Math.max(m, e.t), 0); if (panel) store.set('bookSeen.' + bk.owner, t); dot.hidden = !!panel || !l.some(e => e.by !== bk.me && e.t > store.get('bookSeen.' + bk.owner, 0)); };
   const day = t => new Date(t).toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' }), stamp = t => { const d = new Date(t); return `${d.getMonth() + 1}월 ${d.getDate()}일 ${time(t)}`; };
   const setReply = (e, fix) => { const was = edit; reply = fix ? null : e; edit = fix ? e : null; $('bre').hidden = !e; if (e) $('bre').firstChild.textContent = fix ? '글 수정하기' : `${e.n}님의 글에 댓글 달기`; $('binput').placeholder = e && !fix ? '댓글 남기기' : '방명록 남기기'; if (fix) $('binput').value = e.x; else if (was) $('binput').value = ''; };
@@ -129,11 +129,13 @@ export function makeSocial(X) {
     b.addEventListener('pointermove', q => { if (at && Math.hypot(q.clientX - at[0], q.clientY - at[1]) > 9) stop(); }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, stop);
     b.addEventListener('contextmenu', q => { q.preventDefault(); if (q.pointerType !== 'touch') { stop(); openMenu(e, b); } }); b.addEventListener('keydown', q => { if (q.key === 'Enter') openMenu(e, b); }); return b;
   }
-  function draw(down) {
-    fresh(); if (!panel) return; closeMenu(); const M = $('bmsgs'), l = bk.list(), low = down || M.scrollHeight - M.scrollTop - M.clientHeight < 60, top = M.scrollTop; M.textContent = ''; let last = '';
+  function draw(down, keep) {
+    fresh(); if (!panel) return; closeMenu(); const M = $('bmsgs'), l = bk.list(), low = down || !keep && M.scrollHeight - M.scrollTop - M.clientHeight < 60, top = M.scrollTop; M.textContent = ''; let last = '';
     const roots = l.filter(e => !e.to), ids = new Set(roots.map(e => e.id)), kids = {}; for (const e of l) if (e.to && ids.has(e.to)) (kids[e.to] ||= []).push(e);
-    const nm = e => { const n = el('div', 'n'); n.append(nameEl({ name: clean(e.n, 8), crown: e.crown })); return n; }, foot = (e, root) => { const f = el('div', 'f'); f.append(el('span', '', stamp(e.t) + (e.u ? ' · 수정됨' : ''))); if (root) f.append(btn('', '댓글', () => { setReply(e); $('binput').focus(); })); return f; };
-    for (const e of roots) { const d = day(e.t); if (d !== last) { M.append(el('div', 'day', d)); last = d; } const g = el('div', 'g' + (e.by === bk.me ? ' mine' : '')); g.append(nm(e), holdable(el('div', 'b', clean(e.x, 200)), e), foot(e, true)); if (kids[e.id]) { g.classList.add('has'); const c = el('div', 'c'); for (const k of kids[e.id]) { const q = el('div', 'k' + (k.by === bk.me ? ' own' : '')); q.append(nm(k), holdable(el('div', 'b', clean(k.x, 200)), k), foot(k)); c.append(q); } g.append(c); } M.append(g); }
+    const nm = e => { const n = el('div', 'n'); n.append(nameEl({ name: clean(e.n, 8), crown: e.crown })); return n; }, foot = e => { const f = el('div', 'f'); f.append(el('span', '', stamp(e.t) + (e.u ? ' · 수정됨' : ''))); const n = kids[e.id]?.length; f.append(n ? btn('fold', `댓글 ${n}개 ${opened.has(e.id) ? '접기' : '보기'}`, () => { opened.has(e.id) ? opened.delete(e.id) : opened.add(e.id); if (reply?.id === e.id) setReply(null); draw(false, true); }) : btn('', '댓글', () => { setReply(e); $('binput').focus(); })); return f; };
+    for (const e of roots) { const d = day(e.t); if (d !== last) { M.append(el('div', 'day', d)); last = d; } const g = el('div', 'g' + (e.by === bk.me ? ' mine' : '')); g.append(nm(e), holdable(el('div', 'b', clean(e.x, 200)), e), foot(e)); if (kids[e.id] && opened.has(e.id)) {
+      const c = el('div', 'c'); for (const k of kids[e.id]) { const q = el('div', 'k' + (k.by === bk.me ? ' own' : '')), h = nm(k); h.append(el('em', '', (day(k.t) === d ? time(k.t) : stamp(k.t)) + (k.u ? ' · 수정됨' : ''))); q.append(h, holdable(el('div', 'b', clean(k.x, 200)), k)); c.append(q); }
+      c.append(btn('more', '댓글 달기', () => { setReply(e); $('binput').focus(); })); g.append(c); } M.append(g); }
     if (!roots.length) M.append(el('p', 'empty', '아직 글이 없어요. 첫 방명록을 남겨보세요')); M.scrollTop = low ? M.scrollHeight : top;
   }
   const vv = self.visualViewport, fit = () => { if (!panel || !vv) return; const kb = innerHeight - vv.height > 120; panel.style.top = kb ? vv.offsetTop + 8 + 'px' : ''; panel.style.bottom = 'auto'; panel.style.height = kb ? vv.height - 16 + 'px' : ''; if (!kb) panel.style.bottom = ''; const M = $('bmsgs'); if (kb && !reply && !edit) M.scrollTop = M.scrollHeight; }; vv?.addEventListener('resize', fit); vv?.addEventListener('scroll', fit);
@@ -143,7 +145,7 @@ export function makeSocial(X) {
   $('bbook').onclick = () => {
     if (panel) return closeBook(); if (!bk) return toast('방명록을 불러오는 중이에요'); X.closePops(); closeWho(); panel = el('div'); panel.id = 'book'; $('bbook').classList.add('on'); $('bbook').setAttribute('aria-expanded', true); const h = el('header'), t = el('div'), M = el('div'), R = el('div'), f = el('form'), i = el('input'), s = el('button'); M.id = 'bmsgs'; R.id = 'bre'; R.hidden = true; f.id = 'bform'; i.id = 'binput'; i.maxLength = 200; i.autocomplete = 'off'; i.enterKeyHint = 'send'; i.setAttribute('aria-label', '방명록 글'); s.append(svg('<path d="M12 19V5M6 11l6-6 6 6"/>')); s.setAttribute('aria-label', '남기기'); s.addEventListener('pointerdown', e => e.preventDefault());
     t.append(el('b', '', '방명록')); h.append(t); const x = btn('', '✕', () => setReply(null)); x.setAttribute('aria-label', '취소'); R.append(el('span'), x); f.append(i, s); panel.append(h, M, R, f); root.append(panel); setReply(null);
-    f.onsubmit = async e => { e.preventDefault(); const v = clean(i.value, 200); if (!v) return; const to = reply?.id, fix = edit?.id; setReply(null); i.value = ''; const sent = fix ? await bk.edit(fix, v) : await bk.add(X.me().name, v, to); draw(!to && !fix); if (!sent) toast('지금은 연결이 끊겨서, 다시 연결되면 친구에게 보여요'); }; draw(true); fit();
+    f.onsubmit = async e => { e.preventDefault(); const v = clean(i.value, 200); if (!v) return; const to = reply?.id, fix = edit?.id; if (to) opened.add(to); setReply(null); i.value = ''; const sent = fix ? await bk.edit(fix, v) : await bk.add(X.me().name, v, to); draw(!to && !fix); if (!sent) toast('지금은 연결이 끊겨서, 다시 연결되면 친구에게 보여요'); }; draw(true); fit();
   };
   addEventListener('keydown', e => { if (e.key === 'Escape') { if (menu) closeMenu(); else if (panel) closeBook(); else if (veil && !G && !ask) shut(); closeWho(); } });
 

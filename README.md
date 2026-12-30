@@ -6,4 +6,4 @@
 - 파크를 처음 연 브라우저가 집주인이 되고, 집주인만 가구를 옮길 수 있습니다.
 - 실시간 연결은 공개 MQTT 중계 서버를 씁니다. 주소는 `online.js`의 `RELAYS`에서 바꿉니다.
 
-사용한 것: three.js, MQTT.js, Galmuri 글꼴 (라이선스는 `mqtt-license.txt`, `galmuri-license.txt`)
+사용한 것: three.js, MQTT.js, Galmuri 글꼴 (라이선스는 `third-party` 폴더)

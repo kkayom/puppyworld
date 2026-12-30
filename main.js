@@ -6,6 +6,8 @@ import { makeInside, makeOutside, ROOM, DOORZ, HOUSE, YARD } from './world.js';
 import { makeSky, okEnv, TIMES, WEATHERS } from './sky.js';
 import { makeSocial, crownIcon, svg } from './social.js';
 import { makeBot, BOT } from './bot.js';
+import { confetti } from './pixel.js';
+import { makePow, POW_LOCK } from './pow.js';
 
 const LOADING_MS = 7000, BUBBLE_MS = 10000;
 const $ = id => document.getElementById(id), el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
@@ -128,7 +130,7 @@ function move(dt) {
   let x = J.x, y = J.y; const K = (a, b) => (keys.has(a) || keys.has(b)) ? 1 : 0, kx = K('KeyD', 'ArrowRight') - K('KeyA', 'ArrowLeft'), ky = K('KeyS', 'ArrowDown') - K('KeyW', 'ArrowUp');
   if (kx || ky) { const l = Math.hypot(kx, ky), s = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 1 : .5; x = kx / l * s; y = ky / l * s; }
   const m = Math.hypot(x, y); let want = 0;
-  if (m > .12 && !busy && mode === 'play') { want = m > .68 ? 3.9 : .9 + m * 1.1; me.h = angLerp(me.h, C.yaw + Math.atan2(x, y), 1 - Math.exp(-dt * 14)); }
+  if (m > .12 && !busy && !me.pow && mode === 'play') { want = m > .68 ? 3.9 : .9 + m * 1.1; me.h = angLerp(me.h, C.yaw + Math.atan2(x, y), 1 - Math.exp(-dt * 14)); }
   me.speed += (want - me.speed) * (1 - Math.exp(-dt * (want ? 9 : 16))); if (me.speed < .05) me.speed = 0;
   if (me.speed) { const a = C.yaw + Math.atan2(x, y), o = me.pos.clone(), h = m > .12 ? a : me.h; me.pos.x += Math.sin(h) * me.speed * dt; me.pos.z += Math.cos(h) * me.speed * dt; collide(me.pos); if (want && me.pos.distanceTo(o) < me.speed * dt * .15) me.speed = Math.min(me.speed, .9); }
   if (busy || mode !== 'play') return;
@@ -147,15 +149,15 @@ function go(z) {
 // ---------- 말풍선과 이름 ----------
 const tagOf = a => { if (a.tag) return a.tag; const t = el('div', 'tag'); t.append(el('div', 'nm'), el('div', 'top')); $('tags').append(t); return a.tag = t; };
 const naming = (a, n) => { a.name = n; const e = tagOf(a).firstChild; e.textContent = n; if (a.crown) e.prepend(crownIcon()); };
-function pop(a, node, ms) { const b = tagOf(a).lastChild; b.append(node); while (b.children.length > 3) b.firstChild.remove(); setTimeout(() => { node.classList.add('bye'); setTimeout(() => node.remove(), 800); }, ms); }
+function pop(a, node, ms) { const b = tagOf(a).children[1]; b.append(node); const l = b.querySelectorAll('.bub'); for (let i = 0; i < l.length - 3; i++) l[i].remove(); setTimeout(() => { node.classList.add('bye'); setTimeout(() => node.remove(), 800); }, ms); }
 const bubble = (a, text) => pop(a, el('div', 'bub glass', text), BUBBLE_MS);
 const MARK = { smile: '♪', wink: '♥', wow: '!', sad: 'ㅠㅠ', angry: '#', shy: '♡', sleepy: 'zZ' };
-const emote = (a, n) => { a.face(EXPR.indexOf(n)); if (a.speed < .15) a.h = Math.atan2(cam.position.x - a.pos.x, cam.position.z - a.pos.z); for (const o of tagOf(a).lastChild.querySelectorAll('.emo')) o.remove(); pop(a, el('div', 'bub glass emo', MARK[n]), 3200); };
+const emote = (a, n) => { a.face(EXPR.indexOf(n)); if (a.speed < .15) a.h = Math.atan2(cam.position.x - a.pos.x, cam.position.z - a.pos.z); for (const o of tagOf(a).children[1].querySelectorAll('.emo')) o.remove(); pop(a, el('div', 'bub glass emo', MARK[n]), 3200); };
 const v3 = new THREE.Vector3();
 function tags() {
   for (const a of [me, ...others.values()]) {
     const t = tagOf(a), on = a.obj.visible && mode !== 'start' && mode !== 'load' && mode !== 'furn' && mode !== 'ward'; let ok = false;
-    if (on) { v3.copy(a.pos); v3.y += .02; v3.project(cam); const x = (v3.x + 1) / 2 * innerWidth, y = (1 - v3.y) / 2 * innerHeight; ok = v3.z < 1; if (ok) { t.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; const s = innerHeight / (2 * Math.tan(cam.fov * Math.PI / 360) * cam.position.distanceTo(a.pos)); const up = -(1.68 + a.hop) * s; const b = t.lastChild, w = b.offsetWidth / 2 + 8; b.style.bottom = Math.min(-up, y - 60) + 'px'; b.style.marginLeft = clamp(0, w - x, innerWidth - w - x) + 'px'; } }
+    if (on) { v3.copy(a.pos); v3.y += .02; v3.project(cam); const x = (v3.x + 1) / 2 * innerWidth, y = (1 - v3.y) / 2 * innerHeight; ok = v3.z < 1; if (ok) { t.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; const s = innerHeight / (2 * Math.tan(cam.fov * Math.PI / 360) * cam.position.distanceTo(a.pos)); const up = -(1.68 + a.hop) * s; t.style.setProperty('--h', Math.round(-up) + 'px'); const b = t.children[1], w = b.offsetWidth / 2 + 8; b.style.bottom = Math.min(-up, y - 60) + 'px'; b.style.marginLeft = clamp(0, w - x, innerWidth - w - x) + 'px'; } }
     t.style.display = ok ? '' : 'none'; if (social.at() === a) social.place(ok, t);
   }
 }
@@ -171,7 +173,7 @@ let onLog = false; log.addEventListener('pointerdown', () => { onLog = true; });
 const closeChat = () => { hud.classList.remove('chat'); log.hidden = true; };
 msg.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== msg && !onLog) closeChat(); }, 120));
 $('chat').querySelector('button').addEventListener('pointerdown', e => e.preventDefault()); // 전송해도 키보드가 닫히지 않게
-$('chat').addEventListener('submit', e => { e.preventDefault(); const t = clean(msg.value, 60); msg.value = ''; if (!t) return; bubble(me, t); line(me.name, t); net.say(t); });
+$('chat').addEventListener('submit', e => { e.preventDefault(); const t = clean(msg.value, 60); if (t && !social.say(t)) return; msg.value = ''; if (!t) return; bubble(me, t); line(me.name, t); net.say(t); });
 function closePops() { $('emos').hidden = $('acts').hidden = true; $('bemo').classList.remove('on'); $('bact').classList.remove('on'); if (!log.hidden && document.activeElement !== msg) closeChat(); }
 const popup = (b, p) => $(b).addEventListener('click', () => { const h = $(p).hidden; msg.blur(); closeChat(); closePops(); $(p).hidden = !h; $(b).classList.toggle('on', h); });
 popup('bemo', 'emos'); popup('bact', 'acts');
@@ -180,7 +182,7 @@ const EMOJI = { bow: '👋' };
 function act(a, k) {
   if (!EMOJI[k]) return a.play(k);
   a.act = null; if (a.speed < .15) a.h = Math.atan2(cam.position.x - a.pos.x, cam.position.z - a.pos.z);
-  for (const o of tagOf(a).lastChild.querySelectorAll('.wave')) o.remove(); const b = el('div', 'bub glass wave ' + k); b.append(el('span', '', EMOJI[k])); pop(a, b, 4000);
+  for (const o of tagOf(a).children[1].querySelectorAll('.wave')) o.remove(); const b = el('div', 'bub glass wave ' + k); b.append(el('span', '', EMOJI[k])); pop(a, b, 4000);
 }
 const ACTS = { bow: '인사', jump: '폴짝', spin: '빙글', stomp: '신나', peek: '두리번', sway: '살랑살랑' };
 for (const [k, n] of Object.entries(ACTS)) { const b = el('button', '', n); b.onclick = () => { act(me, k); net.act(k); closePops(); }; $('acts').append(b); }
@@ -235,19 +237,20 @@ $('scol').onclick = () => { const it = F.sel; it.c = (it.c + 1) % ITEMS[it.id].c
 $('sdel').onclick = () => { const it = F.sel; layers[zone].remove(it.o); items[zone] = items[zone].filter(i => i !== it); select(null); settle(zone); saveLayout(); };
 let saveT; const saveLayout = () => { const v = { in: pack('in'), out: pack('out'), env }; store.set('layout', v); clearTimeout(saveT); saveT = setTimeout(() => net.saveLayout(v), 700); };
 
-// 시간은 셋 중 하나, 날씨는 하나를 켜거나 다시 눌러 끕니다
+// 시간은 셋 중 하나, 날씨는 하나를 켜거나 다시 눌러 끕니다. 안개는 따로 켜서 겹칩니다
 const SKY = { day: '<circle cx="12" cy="12" r="4.200"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M18.400 5.600 17 7M7 17l-1.400 1.400"/>', dusk: '<path d="M7.500 16a4.500 4.500 0 0 1 9 0M3 16h18M7 20h10M12 5v3M5.300 9.300l1.500 1.300M18.700 9.300l-1.500 1.300"/>', night: '<path d="M19.500 14.500A8 8 0 0 1 9.500 4.500a8 8 0 1 0 10 10z"/>', rain: '<path d="M7 14.500a4 4 0 0 1 .3-8 5 5 0 0 1 9.500 1.200A3.500 3.500 0 0 1 17 14.500M8.500 17.500l-1 2.500M12.500 16l-1.600 4M16.500 17.500l-1 2.500"/>', snow: '<path d="M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9M9.800 4.500 12 6.500l2.200-2M9.800 19.500l2.200-2 2.200 2"/>', petal: '<path d="M12 10.500c-2.600-2-2.400-5-1-6.800l1 1 1-1c1.400 1.800 1.600 4.800-1 6.800zM13.400 11.500c1.100-3.100 4-3.900 6.100-3.100l-.6 1.300 1.300.7c-1.300 1.900-4.100 3-6.800 1.100zM12.900 13.200c3.300.1 4.900 2.600 4.800 4.900l-1.400-.2-.3 1.400c-2.200-.7-4.100-3-3.100-6.100zM11.100 13.200c1 3.100-.9 5.400-3.100 6.100l-.3-1.400-1.400.2c-.1-2.300 1.500-4.800 4.800-4.900zM10.600 11.500c-2.700 1.900-5.500.8-6.800-1.100l1.300-.7-.6-1.300c2.100-.8 5 0 6.100 3.100z"/>', fog: '<path d="M4 8h11M18 8h2M4 12h3M10 12h10M4 16h12M19 16h1"/>' };
 function skyBar() {
   const mk = (k, n, on, f) => { const b = el('button', 'ic' + (on ? ' on' : '')); b.append(svg(SKY[k])); b.setAttribute('aria-label', n); b.setAttribute('aria-pressed', on); b.onclick = () => { f(); applySky(); skyBar(); saveLayout(); }; return b; };
   $('stime').replaceChildren(...Object.entries(TIMES).map(([k, n]) => mk(k, n, env.t === k, () => { env = okEnv({ ...env, t: k }); })));
   $('swea').replaceChildren(...Object.entries(WEATHERS).map(([k, n]) => mk(k, n, env.w === k, () => { env = okEnv({ ...env, w: env.w === k ? '' : k }); })));
+  $('sfog').replaceChildren(mk('fog', '안개', env.f, () => { env = okEnv({ ...env, f: !env.f }); }));
 }
 
 // 테스트 친구 부르기, 보내기 (서버장 화면에만 보입니다)
 $('bbot').onclick = async () => {
   if (bot) { bot.quit(); bot = null; } else {
     const o = await self.puppyWeb.opened; if (!editable || bot) return;
-    bot = makeBot({ my: o.my, me: () => me, zone: () => zone, state: () => S.P, free: collide, still: () => social.at()?.bot || mode === 'furn', send: s => peer({ peer: BOT, presence: s }), leave: () => gone({ peer: BOT }) });
+    bot = makeBot({ my: o.my, me: () => me, zone: () => zone, state: () => S.P, free: collide, still: () => social.at()?.bot || mode === 'furn' || !!others.get(BOT)?.pow, send: s => peer({ peer: BOT, presence: s }), leave: () => gone({ peer: BOT }) });
   }
   $('bbot').textContent = bot ? '테스트 친구 보내기' : '테스트 친구 부르기'; $('bbot').classList.toggle('on', !!bot);
 };
@@ -311,8 +314,8 @@ async function sheet(file) { // 크기를 맞추고, 투명하지 않은 그림�
   if (clear < 20) { const seen = new Uint8Array(W * H), q = []; const p = i => { if (!seen[i] && Math.min(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]) > 240) { seen[i] = 1; q.push(i); } }; for (let x = 0; x < W; x++) { p(x); p((H - 1) * W + x); } for (let y = 0; y < H; y++) { p(y * W); p(y * W + W - 1); } while (q.length) { const i = q.pop(), x = i % W; d[i * 4 + 3] = 0; if (x) p(i - 1); if (x < W - 1) p(i + 1); if (i >= W) p(i - W); if (i < W * (H - 1)) p(i + W); } g.putImageData(D, 0, 0); }
   return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(), 'image/png'));
 }
-$('bwar').onclick = () => { closePops(); jset(0, 0); mode = 'ward'; me.speed = 0; F.back = [C.tYaw, C.tPitch, C.tDist]; me.h = C.yaw; me.act = null; camSet(C.yaw, .1, innerWidth < innerHeight ? 4.1 : 3.6); hud.hidden = true; $('ward').hidden = false; wardrobe(); };
-$('wdone').onclick = () => { mode = 'play'; $('ward').hidden = true; hud.hidden = false; camSet(C.tYaw, F.back[1], F.back[2]); };
+$('bwar').onclick = () => { closePops(); jset(0, 0); mode = 'ward'; me.speed = 0; F.back = [C.tYaw, C.tPitch, C.tDist]; me.h = C.yaw; me.act = null; camSet(C.yaw, .1, innerWidth < innerHeight ? 4.1 : 3.6); F.was = JSON.stringify([look.w, wear]); hud.hidden = true; $('ward').hidden = false; wardrobe(); };
+$('wdone').onclick = () => { mode = 'play'; $('ward').hidden = true; hud.hidden = false; camSet(C.tYaw, F.back[1], F.back[2]); if (JSON.stringify([look.w, wear]) !== F.was) setTimeout(() => { act(me, 'spin'); net.act('spin'); }, 350); }; // 갈아입었으면 빙글
 
 // ---------- 함께 접속 (이 페이지를 함께 연 사람들) ----------
 const others = new Map(); let room = null, db = null, uid = null;
@@ -325,23 +328,27 @@ const net = {
 };
 let enteredAt = 0, bot = null; const real = () => [...others.values()].filter(a => !a.bot);
 // 연결 상태: wait 연결 중, on 연결됨, off 이 사람은 연결할 수 없음 (공개 링크나 로그아웃 상태)
+// 뿅망치: 맞는 동안과 헤롱거리는 동안은 못 움직이고, 끝나고 3초 동안은 다시 맞지 않습니다
+const pow = makePow(scene, cam), whoIs = id => id === social.my() ? me : others.get(id);
+function bonk(from, id) { const a = whoIs(id); if (!a || a === from || a.pow || a.zone && a !== me && a.zone !== (from === me ? zone : from.zone) || performance.now() < (a.safe || 0)) return false; a.safe = performance.now() + POW_LOCK * 1000 + 3000; from.h = Math.atan2(a.pos.x - from.pos.x, a.pos.z - from.pos.z); if (a === me) { jend(); me.speed = 0; } pow.hit(a); return true; }
 let link = 'wait', dropT; const setLink = s => { if (link === s) return; link = s; where(); if (s === 'off' && enteredAt) toast(WHY.off); };
 const WHY = { wait: '친구들과 연결하는 중이에요', on: '연결됐어요. 친구가 초대받은 이메일로 로그인하고 들어오면 보여요', off: '지금은 혼자 놀기예요. 친구와 만나려면 둘 다 Claude에 로그인하고, 초대 메일로 들어와야 해요', ...self.puppyWeb?.why };
 function peer(p) {
   const s = p.presence || {}; if (p.sameTab) return; social.heard(p.peer, s); const n = clean(s.n, 8); let a = others.get(p.peer); if (!n) return;
-  if (!a) { a = new Avatar(true); a.obj.visible = false; a.seen = { ms: 0, ac: 0, em: 0 }; for (const [i] of Array.isArray(s.ms) ? s.ms : []) a.seen.ms = Math.max(a.seen.ms, num(i)); a.seen.ac = num(s.ac?.[0]); a.seen.em = num(s.em?.[0]); a.first = true; a.peer = p.peer; a.bot = p.peer === BOT; a.crown = !!p.owner; naming(a, n); scene.add(a.obj); others.set(p.peer, a); if (enteredAt) { if (performance.now() - enteredAt > 3500) announce(`${n}님이 입장했습니다`); else line('', `${n}님이 함께 있어요`); } where(); }
+  if (!a) { a = new Avatar(true); a.obj.visible = false; a.seen = { ms: 0, ac: 0, em: 0, hm: num(s.hm?.[0]) }; for (const [i] of Array.isArray(s.ms) ? s.ms : []) a.seen.ms = Math.max(a.seen.ms, num(i)); a.seen.ac = num(s.ac?.[0]); a.seen.em = num(s.em?.[0]); a.first = true; a.peer = p.peer; a.bot = p.peer === BOT; a.crown = !!p.owner; naming(a, n); scene.add(a.obj); others.set(p.peer, a); if (enteredAt) { if (performance.now() - enteredAt > 3500) announce(`${n}님이 입장했습니다`); else line('', `${n}님이 함께 있어요`); } where(); }
   if (a.name !== n || a.crown !== !!p.owner) { a.crown = !!p.owner; naming(a, n); } a.since = num(s.t0); a.rec = s.rec;
   const k = JSON.stringify(s.k ?? {}); if (k !== a.k) { a.k = k; a.look(okLook(s.k)); }
   a.zone = s.z === 'in' ? 'in' : 'out'; if (Array.isArray(s.p)) { const B = a.zone === 'in' ? ROOM : 12; a.to = [clamp(num(s.p[0]), -B, B), clamp(num(s.p[1]), -B, B), num(s.p[2]), clamp(num(s.p[3]), 0, 4)]; if (a.first) { a.pos.set(a.to[0], 0, a.to[1]); a.h = a.to[2]; a.first = false; } }
   for (const m of Array.isArray(s.ms) ? s.ms.slice(-3) : []) { const i = num(m?.[0]), t = clean(m?.[1], 60); if (i > a.seen.ms && t) { a.seen.ms = i; if (enteredAt) { bubble(a, t); line(a.name, t); } } }
   if (num(s.ac?.[0]) > a.seen.ac) { a.seen.ac = s.ac[0]; if (Object.hasOwn(ACTS, s.ac[1])) act(a, s.ac[1]); }
+  if (num(s.hm?.[0]) > a.seen.hm) { a.seen.hm = s.hm[0]; if (enteredAt) { const t = whoIs(s.hm[1]); if (bonk(a, s.hm[1])) line('', `${a.name}님이 ${t.name}님을 뿅망치로 때렸습니다`); } }
   if (num(s.em?.[0]) > a.seen.em) { a.seen.em = s.em[0]; if (Object.hasOwn(FACES, s.em[1])) emote(a, s.em[1]); }
 }
-function gone(p) { const a = others.get(p.peer); if (!a) return; social.gone(p.peer); others.delete(p.peer); scene.remove(a.obj); a.dispose(); a.tag?.remove(); if (enteredAt) line('', `${a.name}님이 나갔습니다`); where(); }
+function gone(p) { const a = others.get(p.peer); if (!a) return; social.gone(p.peer); a.pow = null; others.delete(p.peer); scene.remove(a.obj); a.dispose(); a.tag?.remove(); if (enteredAt) line('', `${a.name}님이 나갔습니다`); where(); }
 async function connect() {
   const c = self.claude; if (!c?.use) return setLink('off');
   c.use('user').then(async u => { editable = u ? await u.canEdit().catch(() => false) : false; uid = u ? await u.id().catch(() => null) : null; mineLook(); });
-  c.use('db').then(d => { db = d; if (!d) return; mineLook(); d.doc('world/layout').onSnapshot(s => { if (!s.exists || mode === 'furn' || s.metadata?.hasPendingWrites) return; try { const v = JSON.parse(s.data().json), n = okEnv(v.env); if (n.t !== env.t || n.w !== env.w) { env = n; applySky(); } if (JSON.stringify(v.in) !== JSON.stringify(pack('in'))) setLayout('in', v.in); if (JSON.stringify(v.out) !== JSON.stringify(pack('out'))) setLayout('out', v.out); collide(me.pos); } catch {} }, () => {}); });
+  c.use('db').then(d => { db = d; if (!d) return; mineLook(); d.doc('world/layout').onSnapshot(s => { if (!s.exists || mode === 'furn' || s.metadata?.hasPendingWrites) return; try { const v = JSON.parse(s.data().json), n = okEnv(v.env); if (n.t !== env.t || n.w !== env.w || n.f !== env.f) { env = n; applySky(); } if (JSON.stringify(v.in) !== JSON.stringify(pack('in'))) setLayout('in', v.in); if (JSON.stringify(v.out) !== JSON.stringify(pack('out'))) setLayout('out', v.out); collide(me.pos); } catch {} }, () => {}); });
   c.use('room').then(r => { room = r; if (!r) return setLink('off'); r.onConnection(on => { clearTimeout(dropT); if (on) setLink('on'); else if (link === 'on') dropT = setTimeout(() => setLink('wait'), 2500); }, () => setLink('off')); r.onPeers(ch => { ch.joined.forEach(peer); ch.updated.forEach(peer); ch.left.forEach(gone); }, () => { for (const k of [...others.keys()]) gone({ peer: k }); }); if (S.n) join(); });
 }
 async function mineLook() { if (!db || !uid || localStorage.getItem('puppy.look')) return; const s = await db.doc(`data/users/${uid}/look`).get().catch(() => null); if (s?.exists && !S.n) { const v = s.data(); look = okLook(v.look); dress(); drawFaces(); if (!$('nick').value) $('nick').value = clean(v.name, 8); } }
@@ -358,7 +365,7 @@ $('binv').onclick = async () => {
 
 // ---------- 시작 ----------
 let me;
-const social = makeSocial({ $, el, toast, clean, store, net, others, shot, me: () => me, zoneOf: a => a === me ? zone : a.zone, gender: a => (a === me ? look.g : a.L?.g) === 'm' ? '남자' : '여자', where: () => link, closePops });
+const social = makeSocial({ $, el, toast, clean, store, net, others, shot, me: () => me, zoneOf: a => a === me ? zone : a.zone, gender: a => (a === me ? look.g : a.L?.g) === 'm' ? '남자' : '여자', where: () => link, closePops, announce, line, tag: tagOf, hint: t => { t ||= '메시지 보내기'; if (msg.placeholder !== t) msg.placeholder = t; }, openLog: () => { log.hidden = false; log.scrollTop = log.scrollHeight; }, over: (w, l) => { if (l === me) { jend(); me.speed = 0; } l.safe = 0; pow.hit(l); const d = el('div', 'bub glass winb', 'WIN!'); pop(w, d, 4000); if (w === me) { jend(); me.speed = 0; } act(w, 'stomp'); setTimeout(() => w.obj.parent && act(w, 'stomp'), 2350); }, cheer: () => { const h = innerHeight / 2; confetti({ getBoundingClientRect: () => ({ left: innerWidth / 2 - 45, right: innerWidth / 2 + 45, width: 90, top: h - 100, bottom: h + 10, height: 110 }) }); }, bonk: a => { if (!bonk(me, a.peer)) return toast(a.pow ? '이미 헤롱헤롱해요' : '조금 뒤에 다시 때릴 수 있어요'); net.send({ hm: [++S.id, a.peer] }); line('', `${a.name}님을 뿅망치로 때렸습니다`); } });
 // 1 닉네임, 2 성별, 3 입장
 const step = n => { $('nameform').hidden = n !== 1; $('sexform').hidden = n !== 2; if (n === 2) { for (const g of ['f', 'm']) { const b = $('sex' + g); setIcon('basic', b.querySelector('canvas'), g); b.setAttribute('aria-pressed', look.g === g); } } };
 for (const g of ['f', 'm']) $('sex' + g).onclick = () => { look = okLook({ ...look, g }); store.set('look', look); dress(); drawFaces(); step(2); };
@@ -367,7 +374,7 @@ $('nameform').addEventListener('submit', e => { e.preventDefault(); const n = cl
 $('sexform').addEventListener('submit', e => {
   e.preventDefault(); const n = clean($('nick').value, 8); if (!n || busy) return;
   $('nick').blur(); scrollTo(0, 0); store.set('nick', n); S.n = n; me.since = Date.now(); naming(me, n); busy = true; $('iris').classList.add('on');
-  setTimeout(() => { $('start').hidden = true; hud.hidden = false; mode = 'play'; me.pos.set(0, 0, -2.9); me.h = 0; camSet(0, .26, 6.2, true); C.dist = 10; camera(0); $('iris').classList.remove('on'); enteredAt = performance.now(); busy = false; join(); where(); announce(`${n}님이 퍼피월드에 입장했습니다`); if (!store.get('tip', 0)) { store.set('tip', 1); setTimeout(() => toast(matchMedia('(pointer: coarse)').matches ? '화면 왼쪽 아래를 누른 채 끌면 걸어요' : '방향키나 WASD로 걷고, Shift를 누르면 뛰어요'), 1800); } if (link === 'off') toast(WHY.off); for (const a of others.values()) line('', `${a.name}님이 함께 있어요`); }, 320);
+  setTimeout(() => { $('start').hidden = true; hud.hidden = false; mode = 'play'; me.pos.set(0, 0, -2.9); me.h = 0; camSet(0, .26, 6.2, true); C.dist = 10; camera(0); $('iris').classList.remove('on'); enteredAt = performance.now(); busy = false; join(); where(); announce(`${n}님이 퍼피월드에 입장했습니다`); setTimeout(() => { act(me, 'bow'); net.act('bow'); }, 900); if (!store.get('tip', 0)) { store.set('tip', 1); setTimeout(() => toast(matchMedia('(pointer: coarse)').matches ? '화면 왼쪽 아래를 누른 채 끌면 걸어요' : '방향키나 WASD로 걷고, Shift를 누르면 뛰어요'), 1800); } if (link === 'off') toast(WHY.off); for (const a of others.values()) line('', `${a.name}님이 함께 있어요`); }, 320);
 });
 let last = 0, netT = 0, key = '';
 function frame(t) {
@@ -375,7 +382,7 @@ function frame(t) {
   if (mode === 'start') me.h = Math.sin(t / 2600) * .35; else move(dt);
   camera(dt);
   for (const a of others.values()) { a.obj.visible = a.zone === zone && mode !== 'furn' && !!a.to; if (!a.to) continue; const dx = a.to[0] - a.pos.x, dz = a.to[1] - a.pos.z, D = Math.hypot(dx, dz); if (D > 5 || a.zone !== a.lz) { a.pos.x = a.to[0]; a.pos.z = a.to[1]; a.lz = a.zone; } else { const q = 1 - Math.exp(-dt * 8); a.pos.x += dx * q; a.pos.z += dz * q; } a.speed = D > .06 ? Math.max(a.to[3], .8) : 0; if (a.speed) a.h = angLerp(a.h, a.to[2], 1 - Math.exp(-dt * 10)); a.update(dt, cam.position); }
-  me.update(dt, cam.position); clock.value = t / 1000; sky.tick(C.at, renderer.domElement.height); zones[zone].userData.tick(t / 1000, cam.position); zones.out.userData.clouds.rotation.y = t / 90000;
+  pow.tick(dt); me.update(dt, cam.position); clock.value = t / 1000; sky.tick(C.at, renderer.domElement.height, cam.position); zones[zone].userData.tick(t / 1000, cam.position); zones.out.userData.clouds.rotation.y = t / 90000;
   renderer.render(scene, cam); tags();
   if (S.n && t - netT > 100) { netT = t; const k = zone + me.pos.x.toFixed(2) + me.pos.z.toFixed(2) + me.speed.toFixed(1); if (k !== key) { key = k; net.pos(); } }
 }

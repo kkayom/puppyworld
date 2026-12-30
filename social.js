@@ -1,17 +1,17 @@
-// 방명록, 프로필, 미니게임(가위바위보, 오목)
+// 방명록, 프로필, 미니게임(가위바위보, 끝말잇기)
 export const svg = p => { const t = document.createElement('template'); t.innerHTML = `<svg viewBox="0 0 24 24">${p}</svg>`; return t.content.firstChild; };
 export const crownIcon = () => { const t = document.createElement('template'); t.innerHTML = '<svg class="cr" viewBox="0 0 22 20" role="img" aria-label="서버장"><path d="M2 5.500 6.500 10 11 2l4.500 8L20 5.500 18.500 18h-15z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>'; return t.content.firstChild; };
-const HANDS = { r: ['✊', '바위'], s: ['✌️', '가위'], p: ['🖐️', '보'] }, BEAT = { r: 's', s: 'p', p: 'r' }, GAMES = { rps: '가위바위보', omok: '오목' };
+import { pixel } from './pixel.js';
+import { board, isWord, wrong, heads, loadWords, LIMIT, READY } from './word.js';
+const HANDS = { r: '바위', s: '가위', p: '보' }, BEAT = { r: 's', s: 'p', p: 'r' }, GAMES = { rps: '가위바위보', word: '끝말잇기' };
 export const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, '0')).join('');
 export const hash = async t => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t))).slice(0, 12), b => b.toString(16).padStart(2, '0')).join('');
-export const N = 15;
-export const line5 = (set, c) => { const x = c % N, y = c / N | 0; for (const [a, b] of [[1, 0], [0, 1], [1, 1], [1, -1]]) { const l = [c]; for (const s of [1, -1]) for (let k = 1; k < N; k++) { const X0 = x + a * k * s, Y0 = y + b * k * s; if (X0 < 0 || Y0 < 0 || X0 >= N || Y0 >= N || !set.has(Y0 * N + X0)) break; l.push(Y0 * N + X0); } if (l.length > 4) return l; } return null; };
 
 export function makeSocial(X) {
   const { $, el, toast, clean, store, net, others } = X, root = $('social'), btn = (c, t, f) => { const b = el('button', c, t); b.type = 'button'; b.onclick = f; return b; };
   const nameEl = a => { const s = el('span'); if (a?.crown) s.append(crownIcon()); s.append(a?.name || ''); return s; };
   let veil = null; const shut = () => { veil?.remove(); veil = null; };
-  const show = (box, out) => { const still = G?.st === 'on' && G.drawn; if (G?.st === 'on') G.drawn = true; if (still) box.classList.add('still'); shut(); veil = el('div', 'veil'); veil.append(box); if (out) veil.addEventListener('pointerdown', e => { if (e.target === veil) out(); }); root.append(veil); return box; };
+  const show = (box, out) => { shut(); veil = el('div', 'veil'); veil.append(box); if (out) veil.addEventListener('pointerdown', e => { if (e.target === veil) out(); }); root.append(veil); return box; };
   const btns = (...b) => { const d = el('div', 'btns'); d.append(...b); return d; };
 
   // ---------- 캐릭터를 누르면 나오는 아이콘 ----------
@@ -21,12 +21,14 @@ export function makeSocial(X) {
     closeWho(); X.closePops(); target = a; whoEl = el('div'); whoEl.id = 'who';
     const mk = (n, p, f) => { const b = btn('', null, () => { closeWho(); f(); }), i = el('span', 'ic glass'); i.append(svg(p)); b.append(i, n); return b; };
     whoEl.append(mk('프로필', '<circle cx="12" cy="8.500" r="3.800"/><path d="M4.500 20a7.500 7.500 0 0 1 15 0"/>', () => profile(a)));
-    if (a !== X.me()) whoEl.append(mk('미니게임', '<path d="M7.500 7.500h9a5 5 0 0 1 4.800 6.300l-.8 2.900a2.300 2.300 0 0 1-4 .8L15 15.500H9l-1.500 2a2.300 2.300 0 0 1-4-.8l-.8-2.900a5 5 0 0 1 4.800-6.300zM8 10v3M6.500 11.500h3M15.500 10.500v.1M17.500 12.700v.1"/>', () => pickGame(a)));
+    if (a !== X.me()) whoEl.append(mk('미니게임', '<path d="M7.500 7.500h9a5 5 0 0 1 4.800 6.300l-.8 2.900a2.300 2.300 0 0 1-4 .8L15 15.500H9l-1.500 2a2.300 2.300 0 0 1-4-.8l-.8-2.900a5 5 0 0 1 4.800-6.300zM8 10v3M6.500 11.500h3M15.500 10.500v.1M17.500 12.700v.1"/>', () => pickGame(a)), mk('행동', '<path d="M8 11V5.500a1.500 1.500 0 0 1 3 0V10M11 10V4.200a1.500 1.500 0 0 1 3 0V10M14 10V5.500a1.500 1.500 0 0 1 3 0V13M8 11V9.500a1.500 1.500 0 0 0-3 0V14.500a6 6 0 0 0 12 0V13"/>', () => actions(a)));
     whoEl.style.visibility = 'hidden'; root.append(whoEl);
   }
+  const HAMMER = '<rect x="3.500" y="4" width="11" height="7" rx="1.500" transform="rotate(-20 9 7.500)"/><path d="M6 4.500l2.300 6.500M11.300 2.700l2.300 6.500M11 10.800 16.500 21"/>';
+  function actions(a) { who(a); whoEl.replaceChildren(); const b = btn('', null, () => { closeWho(); X.bonk(a); }), i = el('span', 'ic glass'); i.append(svg(HAMMER)); b.append(i, '뿅망치'); whoEl.append(b); }
   function place(ok, tag) { // 머리 위를 따라다닙니다
-    if (!whoEl) return; whoEl.style.visibility = ok ? '' : 'hidden'; if (!ok) return; const m = tag.style.transform.match(/translate\(([-\d.]+)px, ?([-\d.]+)px/), up = parseFloat(tag.lastChild.style.bottom) || 80, w = whoEl.offsetWidth, h = whoEl.offsetHeight;
-    whoEl.style.transform = `translate(${Math.min(innerWidth - w - 8, Math.max(8, m[1] - w / 2)).toFixed(1)}px,${Math.max(70, m[2] - up - h - tag.lastChild.offsetHeight - 6).toFixed(1)}px)`;
+    if (!whoEl) return; whoEl.style.visibility = ok ? '' : 'hidden'; if (!ok) return; const m = tag.style.transform.match(/translate\(([-\d.]+)px, ?([-\d.]+)px/), up = parseFloat(tag.children[1].style.bottom) || 80, w = whoEl.offsetWidth, h = whoEl.offsetHeight;
+    whoEl.style.transform = `translate(${Math.min(innerWidth - w - 8, Math.max(8, m[1] - w / 2)).toFixed(1)}px,${Math.max(70, m[2] - up - h - tag.children[1].offsetHeight - 6).toFixed(1)}px)`;
   }
 
   // ---------- 프로필 ----------
@@ -40,21 +42,22 @@ export function makeSocial(X) {
   }
 
   // ---------- 미니게임: 서로의 상태(gm)를 계속 알려주는 방식이라 메시지가 하나 빠져도 맞춰집니다 ----------
-  const st = new Map(), asked = new Set(), no = []; let G = null, ask = null, askT = 0, ghost = null;
-  const push = () => net.send({ gm: G && { id: G.id, to: G.opp, k: G.k, st: G.st, r: G.r, d: G.d }, no: no.slice(-4), rec: rec() });
+  const st = new Map(), asked = new Set(), no = []; let G = null, ask = null, askT = 0;
+  const push = () => net.send({ gm: G && { id: G.id, to: G.opp, k: G.k, st: G.st, r: G.r, d: G.d, f: G.first ? 1 : 0 }, no: no.slice(-4), rec: rec() });
   const foe = () => { const g = st.get(G?.opp)?.gm; return g && g.id === G.id ? g : null; }, foeName = () => others.get(G.opp)?.name || G.name;
   const round = (g, r) => g?.d && typeof g.d === 'object' ? g.d[r] : undefined;
   function pickGame(a) {
-    if (G) return; if (!others.has(a.peer)) { shut(); return toast('상대가 나갔어요'); }
+    if (G) return toast('지금 하는 게임을 먼저 끝내주세요'); if (!others.has(a.peer)) { shut(); return toast('상대가 나갔어요'); }
     const b = el('div', 'box'), g = el('div', 'pickg'), h = el('h2'); h.append(nameEl(a), '님과 미니게임');
-    for (const [k, i] of [['rps', '✌️'], ['omok', '⚫']]) { const q = btn('', null, () => invite(a, k)); q.append(el('span', '', i), GAMES[k]); g.append(q); } b.append(h, g, btns(btn('', '닫기', shut))); show(b, shut);
+    for (const [k, i] of [['rps', 's'], ['word', 'w']]) { const q = btn('', null, () => invite(a, k)); q.append(pixel(i), GAMES[k]); g.append(q); } b.append(h, g, btns(btn('', '닫기', shut))); show(b, shut);
   }
-  function start(o) { G = { r: 0, d: {}, res: {}, done: new Set(), ...o }; ghost = null; const p = others.get(G.opp); G.name = p?.name || '친구'; }
+  function start(o) { G = { r: 0, d: {}, ...o }; const p = others.get(G.opp); G.name = p?.name || '친구'; }
   function invite(a, k) {
+    if (k === 'word') loadWords();
     start({ id: rid(), opp: a.peer, k, st: 'ask', first: true }); push(); clearTimeout(askT); askT = setTimeout(() => { if (G?.st === 'ask') { quit(); toast('상대가 대답하지 않았어요'); } }, 30000);
     const b = el('div', 'box'); b.append(el('h2', '', GAMES[k]), el('p', '', `${G.name}님의 대답을 기다리고 있어요`), btns(btn('', '취소', quit))); show(b);
   }
-  function quit() { G = null; ghost = null; clearTimeout(askT); shut(); push(); }
+  function quit() { G = null; noPick(); clearTimeout(askT); shut(); push(); }
   function accept(peer, g) { ask = null; clearTimeout(askT); start({ id: g.id, opp: peer, k: g.k, st: 'on', first: false }); push(); step(); }
   function heard(peer, s) {
     st.set(peer, s); const g = s.gm, valid = g && typeof g.id === 'string' && Object.hasOwn(GAMES, g.k);
@@ -63,52 +66,79 @@ export function makeSocial(X) {
       asked.add(g.id); if (asked.size > 200) asked.clear();
       if (G?.st === 'ask' && G.opp === peer) { if (g.id < G.id) return accept(peer, g); return; } // 동시에 신청하면 하나로 합칩니다
       const n = clean(s.n, 8); if (G || ask || !n || !X.me().since) { no.push([g.id, 'busy']); return push(); }
-      ask = { peer, id: g.id }; closeWho(); const b = el('div', 'box'); b.append(el('h2', '', GAMES[g.k]), el('p', '', `${n}님이 같이 하자고 해요`), btns(btn('', '거절', () => { ask = null; no.push([g.id, 'no']); shut(); push(); }), btn('go', '좋아요', () => accept(peer, g)))); show(b);
+      ask = { peer, id: g.id }; if (g.k === 'word') loadWords(); closeWho(); const b = el('div', 'box'); b.append(el('h2', '', GAMES[g.k]), el('p', '', `${n}님이 같이 하자고 해요`), btns(btn('', '거절', () => { ask = null; no.push([g.id, 'no']); shut(); push(); }), btn('go', '좋아요', () => accept(peer, g)))); show(b);
     }
     if (G && G.opp === peer) {
       if (G.st === 'ask') { const r = (Array.isArray(s.no) ? s.no : []).find(q => q?.[0] === G.id); if (r) { const n = foeName(); quit(); return toast(r[1] === 'busy' ? `${n}님은 다른 일을 하고 있어요` : `${n}님이 다음에 하자고 해요`); } if (foe()?.st === 'on') { G.st = 'on'; clearTimeout(askT); push(); step(); } }
-      else { const f = foe(); if (f) { G.met = true; G.away = false; } else if (G.met) G.away = true; step(); }
+      else { const f = foe(); if (f) { G.met = true; step(); if (G) words(); } else if (G.met) { if (!seen.get(G.id)?.end) toast('상대가 게임을 그만뒀어요'); quit(); } }
     }
   }
-  function gone(peer) { st.delete(peer); if (target?.peer === peer) closeWho(); if (ask?.peer === peer) { ask = null; shut(); } if (G?.opp === peer) { if (G.st === 'ask') { quit(); toast('상대가 나갔어요'); } else { G.away = true; step(); } } }
-  function finish(w) { if (G.done.has(G.r)) return; G.done.add(G.r); if (others.get(G.opp)?.bot) return; const r = rec(); r[w > 0 ? 0 : w < 0 ? 1 : 2]++; store.set('rec', r); push(); }
-  function again() { G.r++; G.d = Object.fromEntries(Object.entries(G.d).filter(([k]) => +k >= G.r - 1)); ghost = null; push(); step(); }
-  function step() { // 바뀐 것이 있을 때만 다시 그립니다
-    if (!G || G.st !== 'on') return; const f = foe(), k = JSON.stringify([G.r, G.d, G.res, G.away, ghost, f?.r, f?.d, foeName()]); if (k === G.key) return; G.key = k; if (G.k === 'rps') rps(); else omok(); }
-  const tail = (over, more) => { const f = foe(), b = [btn('', '그만하기', quit)]; if (over && !G.away) b.push(btn('go', f && f.r > G.r ? '상대가 기다려요! 한 판 더' : '한 판 더', again)); else if (more) b.push(more); return btns(...b); };
-
-  // 가위바위보: 고른 것을 먼저 잠그고(해시), 둘 다 고른 뒤에 함께 공개합니다
-  function rps() {
-    const r = G.r, f = foe(), mine = G.d[r], his = round(f, r), res = G.res[r];
-    if (mine && !mine.v && typeof his?.h === 'string') { mine.v = G.pick; push(); }
-    if (mine?.v && typeof his?.v === 'string' && !res && !G.chk) { G.chk = true; const g = G, v = his.v; hash(v).then(h => { g.chk = false; if (G !== g) return; const k = v[0], m = mine.v[0]; g.res[r] = h === his.h && Object.hasOwn(HANDS, k) ? { k, w: k === m ? 0 : BEAT[m] === k ? 1 : -1 } : { k: '', w: 1 }; finish(g.res[r].w); step(); }); }
-    const b = el('div', 'box'), vs = el('div', 'vs'), side = (a, name, h, wait, win) => { const d = el('div'); d.append(el('div', 'hand' + (wait ? ' wait' : '') + (win ? ' win' : ''), h)); const n = a ? nameEl(a) : el('span', '', name); d.append(n); return d; };
-    vs.append(side(X.me(), '', mine ? HANDS[G.pick[0]][0] : '❔', false, res?.w > 0), el('span', '', 'VS'), side(others.get(G.opp), G.name, res ? HANDS[res.k]?.[0] || '❔' : his?.h ? '✊' : '💭', !res && !!his?.h, res?.w < 0));
-    const say = res ? (res.w > 0 ? '이겼어요! 🎉' : res.w < 0 ? '졌어요' : '비겼어요') : G.away ? '상대가 나갔어요' : mine ? '상대가 고르고 있어요' : '무엇을 낼까요?';
-    b.append(el('h2', '', '가위바위보'), vs, el('p', 'say', say));
-    if (!mine && !G.away) { const w = el('div', 'rps'); for (const k of ['s', 'r', 'p']) { const q = btn('', null, async () => { if (G.d[r] || G.lock) return; const g = G; g.lock = true; const p = k + rid(), h = await hash(p); g.lock = false; if (G !== g) return; g.pick = p; g.d[r] = { h }; push(); step(); }); q.append(el('span', '', HANDS[k][0]), HANDS[k][1]); w.append(q); } b.append(w); }
-    b.append(tail(!!res)); show(b);
+  function gone(peer) { st.delete(peer); if (target?.peer === peer) closeWho(); if (ask?.peer === peer) { ask = null; shut(); } if (G?.opp === peer) { if (G.st === 'ask') { quit(); toast('상대가 나갔어요'); } else { if (!seen.get(G.id)?.end) toast('상대가 나가서 게임이 끝났어요'); quit(); } } }
+  function step() { // 수락하면 창을 닫고 시작합니다. 진행은 아래 words()가 0.2초마다 살핍니다
+    if (!G || G.st !== 'on' || G.said) return; G.said = true; shut(); if (G.k === 'word') loadWords(); words();
   }
 
-  // 오목: 각자 자기가 둔 자리만 알려주고, 두 목록을 합쳐 판을 만듭니다. 다섯 개 이상 이어지면 이깁니다
-  function board() {
-    const r = G.r, a = G.d[r] || [], raw = round(foe(), r) ?? G.last?.[r] ?? [], h = []; if (Array.isArray(raw)) for (const c of raw.slice(0, 113)) if (Number.isInteger(c) && c >= 0 && c < N * N && !a.includes(c) && !h.includes(c)) h.push(c);
-    if (h.length) G.last = { [r]: h }; const f = (r % 2 === 0) === G.first, cap = f ? a.length : a.length + 1, his = h.slice(0, cap), A = new Set(a), B = new Set(his), w = a.length && line5(A, a.at(-1)), l = !w && his.length && line5(B, his.at(-1)), full = a.length + his.length >= N * N;
-    return { a, his, f, win: w || l || null, w: w ? 1 : l ? -1 : 0, over: !!(w || l || full), turn: f ? a.length === his.length : a.length < his.length };
+  // 가위바위보(3판 2승): 고른 것을 먼저 잠그고(해시), 둘 다 고르면 4초 동안 뜸을 들인 뒤 머리 위에 손을 보여줍니다. 비기면 다시 합니다
+  const BEATS = ['가위…', '바위…', '보!'], WAIT = 4000, NEXT = 2300, PICK = 10; let pickEl = null;
+  const noPick = () => { pickEl?.remove(); pickEl = null; };
+  async function choose(k) { if (!G || G.k !== 'rps' || G.d[G.r] || G.lock) return; noPick(); const g = G, r = g.r; g.lock = true; const p = k + rid(), h = await hash(p); g.lock = false; if (G !== g) return; g.pick = p; g.d[r] = { h }; push(); words(); }
+  function picker() { if (pickEl) return; pickEl = el('div'); pickEl.id = 'picks'; for (const k of ['s', 'r', 'p']) { const b = btn('glass', null, () => choose(k)); b.append(pixel(k), HANDS[k]); pickEl.append(b); } const x = btn('glass x', '그만', () => { toast('가위바위보를 그만했어요'); quit(); }); pickEl.append(x); root.append(pickEl); }
+  function hands(q, live, now) {
+    let m = seen.get(q.id); if (!m) { seen.set(q.id, m = { r: Math.min(q.g[0].r | 0, q.g[1].r | 0), wins: [0, 0], at: now }); X.announce(`${q.p[0].name}님과 ${q.p[1].name}님의 가위바위보를 시작합니다 (3판 2승)`); }
+    const me = q.who.indexOf(X.my), own = me >= 0 && G?.id === q.id; q.p.forEach(p => live.add(p));
+    if (m.end) return q.p.forEach((p, i) => badge(p, { t: i === m.win ? '승리!' : '아쉬워요', win: i === m.win, s: m.wins[i], h: m.v[i][0], good: i === m.win, bad: i !== m.win }));
+    const D = q.g.map(g => round(g, m.r)), ready = D.map(d => typeof d?.h === 'string');
+    if (own) { if (G.r !== m.r) { G.r = m.r; G.d = Object.fromEntries(Object.entries(G.d).filter(([k]) => +k >= m.r - 1)); push(); } const d = G.d[m.r]; if (!d && !G.lock) { picker(); if (now - m.at > PICK * 1000) choose('rsp'[Math.random() * 3 | 0]); } if (d && !d.v && ready[1 - me]) { d.v = G.pick; push(); } }
+    if (ready[0] && ready[1] && !m.t0) m.t0 = now;
+    if (m.t0 && !m.v && !m.chk && D.every(d => typeof d.v === 'string')) { m.chk = true; const v = D.map(d => d.v), r = m.r; Promise.all(v.map(hash)).then(h => { m.chk = false; if (m.r === r) m.v = v.map((x, i) => h[i] === D[i].h && Object.hasOwn(HANDS, x[0]) ? x[0] : '-'); }); }
+    const gone = m.t0 ? now - m.t0 : 0, left = Math.max(0, Math.ceil(PICK - (now - m.at) / 1000));
+    if (m.v && gone >= WAIT) {
+      if (!m.t1) { m.t1 = now; const [a, b] = m.v; m.win = a === b ? -1 : b === '-' || BEAT[a] === b ? 0 : 1; if (m.win >= 0) m.wins[m.win]++; }
+      q.p.forEach((p, i) => badge(p, { t: m.win < 0 ? '비겼어요' : i === m.win ? '이겼어요!' : '졌어요', s: m.wins[i], h: m.v[i], good: i === m.win, bad: m.win >= 0 && i !== m.win }));
+      if (now - m.t1 > (m.wins.includes(2) ? 1300 : NEXT)) { if (m.wins.includes(2)) { m.end = now; ended(q, m.win, '가위바위보에서 이겼습니다!'); } else { m.r++; m.t0 = m.t1 = 0; m.v = null; m.at = now; } } return;
+    }
+    q.p.forEach((p, i) => badge(p, m.t0 ? { t: BEATS[Math.min(2, gone / WAIT * 3 | 0)], on: true, s: m.wins[i], h: 'r', shake: true } : ready[i] ? { t: '준비 완료', s: m.wins[i] } : { t: '고르는 중', c: left, s: m.wins[i] }));
   }
-  function omok() {
-    const s = board(); if (s.over) finish(s.w); const b = el('div', 'box omok'), t = el('div', 'turn'), mk = (a, n, black, on) => { const q = el('span', (black ? '' : 'w') + (on ? ' on' : '')); q.append(el('i'), a ? nameEl(a) : n); return q; }, live = !s.over && !G.away;
-    t.append(mk(X.me(), '', s.f, live && s.turn), mk(others.get(G.opp), G.name, !s.f, live && !s.turn)); if (!live || !s.turn || s.a.includes(ghost) || s.his.includes(ghost)) ghost = null;
-    const cv = el('canvas'), S = 720, g = cv.getContext('2d'), m = S / (N + .4), P = i => m * .7 + i * m; cv.width = cv.height = S; cv.setAttribute('aria-label', '오목판');
-    const q = g.createLinearGradient(0, 0, S, S); q.addColorStop(0, '#f3cc8d'); q.addColorStop(1, '#e6b26c'); g.fillStyle = q; g.fillRect(0, 0, S, S); g.strokeStyle = 'rgba(110,65,25,.75)'; g.lineWidth = 1.6; g.beginPath(); for (let i = 0; i < N; i++) { g.moveTo(P(0), P(i)); g.lineTo(P(N - 1), P(i)); g.moveTo(P(i), P(0)); g.lineTo(P(i), P(N - 1)); } g.stroke(); g.fillStyle = 'rgba(110,65,25,.9)'; for (const x of [3, 7, 11]) for (const y of [3, 7, 11]) { g.beginPath(); g.arc(P(x), P(y), 4.5, 0, 7); g.fill(); }
-    const stone = (c, black, o = 1) => { const x = P(c % N), y = P(c / N | 0), k = g.createRadialGradient(x - 7, y - 8, 2, x, y, m * .48); if (black) { k.addColorStop(0, '#7d747a'); k.addColorStop(1, '#1e191c'); } else { k.addColorStop(0, '#fff'); k.addColorStop(1, '#d9d2d4'); } g.globalAlpha = o; g.shadowColor = 'rgba(70,35,10,.45)'; g.shadowBlur = 7; g.shadowOffsetY = 3; g.fillStyle = k; g.beginPath(); g.arc(x, y, m * .45, 0, 7); g.fill(); g.shadowColor = 'transparent'; g.globalAlpha = 1; };
-    for (const c of s.a) stone(c, s.f); for (const c of s.his) stone(c, !s.f); if (ghost !== null) { stone(ghost, s.f, .55); g.strokeStyle = '#ff5f86'; g.lineWidth = 4; g.beginPath(); g.arc(P(ghost % N), P(ghost / N | 0), m * .52, 0, 7); g.stroke(); }
-    const lm = s.turn ? s.his.at(-1) : s.a.at(-1); g.fillStyle = '#ff5f86'; for (const c of s.win || (lm !== undefined ? [lm] : [])) { g.beginPath(); g.arc(P(c % N), P(c / N | 0), s.win ? 9 : 6, 0, 7); g.fill(); }
-    const put = c => { ghost = null; G.d[G.r] = [...(G.d[G.r] || []), c]; push(); step(); };
-    cv.onclick = e => { if (!live || !s.turn) return; const k = cv.getBoundingClientRect(), x = Math.round(((e.clientX - k.left) / k.width * S - m * .7) / m), y = Math.round(((e.clientY - k.top) / k.height * S - m * .7) / m), c = y * N + x; if (x < 0 || y < 0 || x >= N || y >= N || s.a.includes(c) || s.his.includes(c)) return; if (e.pointerType === 'mouse' || c === ghost) put(c); else { ghost = c; step(); } };
-    const more = live && s.turn ? btn('go', '여기에 두기', () => { if (ghost !== null) put(ghost); }) : null; if (more) more.disabled = ghost === null;
-    b.append(t, cv, el('p', 'say', s.over ? (s.w > 0 ? '이겼어요! 🎉' : s.w < 0 ? '졌어요' : '비겼어요') : G.away ? '상대가 나갔어요' : s.turn ? '내 차례예요' : '상대 차례예요'), tail(s.over, more)); show(b);
+  // 게임이 끝나면 누구의 화면에서나 이긴 사람은 신나고, 진 사람은 뿅망치를 맞습니다
+  function ended(q, w, how) {
+    const [a, b] = [q.p[w], q.p[1 - w]]; X.announce(`${a.name}님이 ${b.name}님을 ${how}`); X.over(a, b); const my = q.who.indexOf(X.my);
+    if (my >= 0 && G?.id === q.id) { noPick(); count(my === w ? 1 : -1); if (my === w) X.cheer(); const g = G; setTimeout(() => { if (G === g) quit(); }, 4600); }
   }
+
+  // 끝말잇기: 두 사람의 상태만 보고 누구나 같은 진행 상황을 봅니다. 자기 차례에 10초가 지나면 스스로 졌다고 알립니다
+  const seen = new Map(), mine = () => G && { id: G.id, to: G.opp, k: G.k, st: G.st, d: G.d, f: G.first ? 1 : 0 }, person = id => id === X.my ? X.me() : others.get(id), badges = new Map();
+  function pairs() { const l = [], add = (id, g) => { if (!g || g.st !== 'on' || !Object.hasOwn(GAMES, g.k)) return; const o = g.to === X.my ? mine() : st.get(g.to)?.gm; if (o?.st !== 'on' || o.id !== g.id || o.to !== id || !g.f) return; const a = person(id), b = person(g.to); if (a && b) l.push({ id: g.id, k: g.k, who: [id, g.to], p: [a, b], g: [g, o] }); }; add(X.my, mine()); for (const [id, s] of st) add(id, s.gm); return l; }
+  function words() {
+    const now = performance.now(), live = new Set();
+    for (const q of pairs()) {
+      if (q.k === 'rps') { hands(q, live, now); continue; }
+      const s = board(...q.g); let m = seen.get(q.id); if (!m) { seen.set(q.id, m = { n: 0, at: now + READY * 1000 }); X.announce(`${q.p[0].name}님과 ${q.p[1].name}님의 끝말잇기를 시작합니다`); if (q.who.includes(X.my)) { X.line('', `번갈아 ${LIMIT}초 안에 채팅으로 이어주세요. 그만하려면 '그만'이라고 쓰면 돼요`); X.openLog(); } }
+      if (s.used.length !== m.n) { m.n = s.used.length; m.at = now; }
+      const past = (now - m.at) / 1000, left = Math.max(0, Math.min(LIMIT, Math.ceil(LIMIT - past))), my = q.who.indexOf(X.my), last = s.used.at(-1), need = last ? heads(last.at(-1)).join('/') : '';
+      if (s.lose >= 0) { X.hint(''); if (!m.end) { m.end = now; X.line('', `${q.p[s.lose].name}님이 ${q.g[s.lose].d.q ? '그만했습니다' : `${LIMIT}초 안에 대답하지 못했습니다`}`); ended(q, 1 - s.lose, '끝말잇기에서 이겼습니다!'); } q.p.forEach((p, i) => { live.add(p); badge(p, { t: i === s.lose ? '아쉬워요' : '승리!', win: i !== s.lose }); }); continue; }
+      if (my >= 0 && G?.id === q.id && !m.lost) { if (s.turn === my && past > LIMIT) { m.lost = true; G.d.x = 1; push(); } else if (s.turn !== my && past > LIMIT + 6) { m.lost = true; G.d.y = 1; push(); } }
+      q.p.forEach((p, i) => { live.add(p); badge(p, s.turn === i ? { t: need ? `${need}…` : '첫 단어!', c: left, on: true } : { t: '끝말잇기 중' }); });
+      if (my >= 0) X.hint(s.turn === my ? (need ? `'${need}'(으)로 시작! ${left}초` : `첫 단어를 써주세요 ${left}초`) : `${q.p[1 - my].name}님 차례예요`);
+    }
+    for (const [p, b] of badges) if (!live.has(p)) { b.remove(); b.hand?.remove(); badges.delete(p); } if (!G || G.k !== 'rps') noPick(); if (!G || G.k !== 'word' || G.st !== 'on') X.hint('');
+    if (seen.size > 60) for (const k of [...seen.keys()].slice(0, 30)) seen.delete(k);
+  }
+  // 이름 아래에 상태를, 머리 둘레에 글자를 띄웁니다
+  function badge(p, o) {
+    let b = badges.get(p); if (!b) { b = el('div', 'play'); b.append(el('div', 'chip')); for (const c of o.s !== undefined ? ['✦', '✦', '✦'] : ['ㄱ', 'ㅏ', 'ㄴ', 'ㅎ']) b.append(el('i', '', c)); X.tag(p).append(b); badges.set(p, b); }
+    const key = JSON.stringify(o); if (b.dataset.k === key) return; b.dataset.k = key; const c = b.firstChild; c.className = 'chip' + (o.on ? ' on' : '') + (o.win ? ' win' : '') + (o.c <= 3 ? ' hot' : ''); c.textContent = o.t; if (o.c !== undefined) c.append(el('b', '', o.c)); if (o.s !== undefined) { const s = el('span', 'pips'); for (let i = 0; i < 2; i++) s.append(el('i', i < o.s ? 'on' : '')); s.setAttribute('aria-label', `${o.s}승`); c.append(s); }
+    b.hand?.remove(); b.hand = null; if (o.h) { b.hand = el('div', 'hand' + (o.shake ? ' shake' : ' show') + (o.good ? ' good' : '') + (o.bad ? ' bad' : '')); b.hand.append(pixel(o.h === '-' ? 'q' : o.h)); }
+    if (b.hand) X.tag(p).children[1].prepend(b.hand);
+  }
+  // 채팅을 보낼 때 물어봅니다. 내 차례의 한 단어면 규칙을 확인하고, 안 맞으면 false를 돌려줘 보내지 않습니다
+  function say(t) {
+    if (G?.k === 'rps' && G.st === 'on' && (t === '그만' || t === '포기')) { quit(); return true; }
+    if (!G || G.k !== 'word' || G.st !== 'on') return true; const q = pairs().find(v => v.id === G.id); if (!q) return true; const s = board(...q.g), my = q.who.indexOf(X.my); if (s.lose >= 0) return true;
+    if (t === '그만' || t === '포기') { G.d.x = 1; G.d.q = 1; push(); words(); return true; } if (s.turn !== my || !isWord(t)) return true;
+    const w = wrong(t, s.used); if (w) { toast(w); return false; } G.d.w = [...(G.d.w || []), t]; push(); words(); return true;
+  }
+  const count = w => { if (others.get(G.opp)?.bot) return; const r = rec(); r[w > 0 ? 0 : 1]++; store.set('rec', r); push(); };
+  setInterval(() => { if (X.my && X.me()?.since) words(); }, 200);
 
   // ---------- 방명록 ----------
   let bk = null, panel = null, reply = null, edit = null, menu = null, hold = 0; const opened = new Set(); const dot = $('bbook').querySelector('i');
@@ -149,5 +179,5 @@ export function makeSocial(X) {
   };
   addEventListener('keydown', e => { if (e.key === 'Escape') { if (menu) closeMenu(); else if (panel) closeBook(); else if (veil && !G && !ask) shut(); closeWho(); } });
 
-  return { who, closeWho, at: () => target, place, heard, gone, rec, open: () => !!(panel || veil), book(b, my) { bk = b; X.my = my; b.on(() => draw()); } };
+  return { who, closeWho, at: () => target, place, heard, gone, rec, say, open: () => !!(panel || veil), my: () => X.my, book(b, my) { bk = b; X.my = my; b.on(() => draw()); } };
 }

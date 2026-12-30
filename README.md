@@ -8,4 +8,4 @@
 - 시간과 날씨는 집주인이 가구 모드에서 바꿉니다 (`sky.js`). 방명록과 미니게임은 `social.js`에 있습니다.
 - 실시간 연결은 공개 MQTT 중계 서버를 씁니다. 주소는 `online.js`의 `RELAYS`에서 바꿉니다.
 
-사용한 것: three.js, MQTT.js, Galmuri 글꼴 (라이선스는 `third-party` 폴더)
+사용한 것: three.js, MQTT.js, Galmuri 글꼴 끝말잇기 단어는 hunspell-dict-ko에서 명사만 골랐습니다 (라이선스는 `third-party` 폴더)

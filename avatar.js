@@ -6,7 +6,7 @@ const load = (l, src) => new Promise((ok, no) => l.load(src, ok, undefined, no))
 export const tex = {};
 export async function loadAvatars() {
   const l = new THREE.TextureLoader();
-  const [b, k, mask, expr, meta] = await Promise.all([load(l, 'b.webp'), load(l, 'k.webp'), load(l, 'mask.webp'), load(l, 'expr.webp'), fetch('meta.json').then(r => r.json())]);
+  const [b, k, mask, expr, meta] = await Promise.all([load(l, 'b.webp'), load(l, 'k.webp'), load(l, 'mask.webp'), load(l, 'expr2.webp'), fetch('meta.json').then(r => r.json())]);
   for (const t of [b, k, mask, expr]) { t.colorSpace = THREE.NoColorSpace; }
   Object.assign(tex, { b, k, mask, expr, meta });
 }
@@ -23,7 +23,7 @@ const FRAG = AIR + `uniform sampler2D map,expr;uniform vec2 cell;uniform float e
 void main(){vec2 q=clamp(vUv,.002,.998);vec4 t=texture2D(map,vec2((cell.x+q.x)/16.,1.-(cell.y+1.-q.y)/7.));
  float a=t.a;vec3 c=t.rgb/max(a,.004);
  if(ex>=0.){vec2 p=vec2((q.x*224.-68.)/92.,((1.-q.y)*352.-54.)/46.);
-  if(p.x>0.&&p.x<1.&&p.y>0.&&p.y<1.){vec4 e=texture2D(expr,vec2((exc+p.x)/6.,1.-(ex+p.y)/8.));c=mix(c,e.rgb*mix(vec3(1.),skin,step(.5,e.r)),e.a);}}
+  if(p.x>0.&&p.x<1.&&p.y>0.&&p.y<1.){vec4 e=texture2D(expr,vec2((exc+p.x)/6.,1.-(ex+p.y)/12.));c=mix(c,e.rgb*mix(vec3(1.),skin,step(.5,e.r)),e.a);}}
  if(a<.3)discard;gl_FragColor=vec4(airy(c),smoothstep(.3,.75,a));}`;
 // ---- 옷 입히기: 몸과 옷 그림을 순서대로 겹쳐 캐릭터 시트 한 장으로 굽습니다 ----
 const BAKE = `uniform sampler2D map,mask;uniform vec2 band;uniform float kind,useMask,tintSkin;uniform vec4 hair,top,bot;uniform vec3 skin;varying vec2 vUv;
@@ -110,10 +110,12 @@ export class Avatar {
       if (a.name === 'sway') { len = 4; h = camA; lean = Math.sin(t * 4.5) * .1; hop = Math.abs(Math.sin(t * 4.5)) * .03; }
       if (t > len) this.act = null;
     }
+    if (this.dizzy) { row = 0; hop = 0; h = camA; lean = Math.sin(this.t * 3.4) * .075; } if (this.squash) { sy = 1 - this.squash; sx = 1 + this.squash * .6; }
     let d = Math.round((h - camA) / (Math.PI / 8)) % 16; if (d < 0) d += 16;
     u.cell.value.set(d, row); u.hop.value = hop; u.lean.value = lean; u.sx.value = sx; u.sy.value = sy;
     // 표정과 눈 깜빡임은 정면 쪽에서 서 있을 때 그려집니다
     let e = -1; if (this.emo) { this.emo.t -= dt; e = this.emo.i; if (this.emo.t < 0) { this.emo = null; e = -1; } }
+    if (this.dizzy) e = 8 + Math.floor(this.t * 9) % 4;
     if (e < 0 && this.t % 3.7 < .13) e = 0;
     const c = { 0: 0, 15: 1, 1: 2 }[d]; u.ex.value = row === 0 && c !== undefined ? e : -1; u.exc.value = (c || 0) + (this.s === 'k' ? 3 : 0);
     this.sh.scale.setScalar(1).multiply(new THREE.Vector3(.75, .55, 1)).multiplyScalar(1 - hop * .5); this.hop = hop;

@@ -1,0 +1,40 @@
+// 효과음: 파일 없이 그때그때 소리를 합성합니다
+let ac = null, out = null, noise = null, vol = .7, rainOn = 0, rainBus = null, rainT = 0;
+const R = Math.random, now = () => ac.currentTime;
+export function volume(v) { if (v !== undefined) { vol = Math.min(1, Math.max(0, v)); if (out) out.gain.setTargetAtTime(vol * vol * 1.6, now(), .03); } return vol; }
+export function build(ctx) { // 소리를 낼 준비. 시험할 때는 OfflineAudioContext를 넣습니다
+  ac = ctx; out = ac.createGain(); out.gain.value = vol * vol * 1.6; const c = ac.createDynamicsCompressor(); c.threshold.value = -12; c.ratio.value = 5; out.connect(c).connect(ac.destination);
+  noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = R() * 2 - 1;
+}
+export function unlock() { // 브라우저는 화면을 한 번 누른 뒤에만 소리를 허락합니다
+  const C = self.AudioContext || self.webkitAudioContext; if (!C) return; if (!ac) build(new C()); if (ac.state !== 'running') ac.resume().catch(() => {});
+}
+for (const n of ['pointerdown', 'keydown']) self.addEventListener?.(n, unlock, true);
+self.document?.addEventListener('visibilitychange', () => { if (ac) document.hidden ? ac.suspend() : ac.resume().catch(() => {}); });
+const ready = () => ac && ac.state !== 'suspended' && vol > 0;
+function env(t, a, len, g, to = out) { const e = ac.createGain(); e.gain.setValueAtTime(.0001, t); e.gain.exponentialRampToValueAtTime(g, t + a); e.gain.exponentialRampToValueAtTime(.0001, t + len); e.connect(to); return e; }
+function tone(type, f, t, len, g, { to, a = .006, dest } = {}) { const o = ac.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + len * .8); o.connect(env(t, a, len, g, dest)); o.start(t); o.stop(t + len + .02); return o; }
+function hiss(t, len, g, type, f, q = 1, { to, a = .004, dest } = {}) { const s = ac.createBufferSource(), b = ac.createBiquadFilter(); s.buffer = noise; b.type = type; b.frequency.setValueAtTime(f, t); if (to) b.frequency.exponentialRampToValueAtTime(to, t + len); b.Q.value = q; s.connect(b).connect(env(t, a, len, g, dest)); s.start(t, R() * 1.8); s.stop(t + len + .02); }
+
+const FX = {
+  enter(t) { [1319, 1568, 1976, 2637].forEach((f, i) => { tone('sine', f, t + i * .075, .5, .085, { to: f * 1.012 }); tone('triangle', f * 2, t + i * .075, .22, .018); }); }, // 뾰로롱
+  pow(t) { tone('square', 420, t, .07, .05, { to: 1500 }); tone('sine', 520, t, .1, .26, { to: 1750 }); tone('sine', 1700, t + .085, .11, .2, { to: 620 }); hiss(t, .05, .22, 'lowpass', 900); }, // 뿅
+  win(t) { // 뿔피리 뿌우~ 하고 폭죽이 터집니다
+    const horn = (at, len, f) => { const b = ac.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = 1150; b.Q.value = .8; const e = env(at, .03, len, .5); b.connect(e); for (const [k, g] of [[1, .5], [1.006, .5]]) { const o = ac.createOscillator(), m = ac.createGain(), l = ac.createOscillator(), lg = ac.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f * .72 * k, at); o.frequency.exponentialRampToValueAtTime(f * k, at + .11); o.frequency.setValueAtTime(f * k, at + len * .75); o.frequency.exponentialRampToValueAtTime(f * .8 * k, at + len); l.frequency.value = 27; lg.gain.value = f * .022; l.connect(lg).connect(o.frequency); m.gain.value = g; o.connect(m).connect(b); for (const x of [o, l]) { x.start(at); x.stop(at + len + .02); } } };
+    horn(t, .2, 440); horn(t + .24, .75, 587); for (const [i, at] of [.05, .42, .78].entries()) { hiss(t + at, .09, .34 - i * .06, 'bandpass', 1500 + i * 500, .7); hiss(t + at + .02, .5, .05, 'highpass', 5200, .7); }
+    [1047, 1319, 1568, 2093, 2637].forEach((f, i) => tone('triangle', f, t + .3 + i * .085, .42, .075)); for (let i = 0; i < 14; i++) tone('sine', 2400 + R() * 2600, t + .6 + R() * .8, .1, .022);
+  },
+  grass(t, g) { for (let i = 0; i < 3; i++) hiss(t + i * .018 + R() * .012, .05 + R() * .04, (.14 + R() * .07) * g, 'bandpass', 2600 + R() * 2200, .9); hiss(t, .06, .16 * g, 'lowpass', 420); }, // 사박
+  snow(t, g) { hiss(t, .13, .3 * g, 'bandpass', 700, 1.2, { to: 1500 }); for (let i = 0; i < 7; i++) hiss(t + .01 + i * .015 + R() * .01, .018, (.2 + R() * .2) * g, 'bandpass', 1500 + R() * 1900, 3); }, // 뽀드득
+  wood(t, g) { tone('sine', 165 + R() * 20, t, .09, .3 * g, { to: 82, a: .003 }); hiss(t, .025, .11 * g, 'bandpass', 1300 + R() * 300, 1.5); }, // 톡톡
+};
+export function play(k, g = 1) { if (ready() && g > .03) FX[k](now() + .01, g); }
+export const test = (k, t = .05) => FX[k](t, 1);
+
+// 빗소리: 아주 여린 빗소리 위에 물방울이 토독토독 떨어집니다
+export function drops(t, n, dest = rainBus || out) { for (let i = 0; i < n; i++) { const at = t + R() * .25, f = 700 + R() * R() * 2300, g = .02 + R() * R() * .085; tone('sine', f * 1.5, at, .035 + R() * .03, g, { to: f * .7, a: .002, dest }); if (R() < .45) hiss(at, .014, g * .8, 'bandpass', 2600 + R() * 2400, 2, { dest }); if (R() < .18) tone('sine', f * 1.35, at + .05 + R() * .03, .03, g * .6, { to: f * .7, a: .002, dest }); } }
+export function rain(level, inside) { // level 0이면 끕니다. 집 안에서는 창밖 소리처럼 작고 둔하게
+  rainOn = level; if (!ac) return; if (!rainBus) { rainBus = ac.createGain(); rainBus.gain.value = 0; const f = rainBus.f = ac.createBiquadFilter(); f.type = 'lowpass'; rainBus.connect(f).connect(out); const s = ac.createBufferSource(), b = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noise; s.loop = true; b.type = 'bandpass'; b.frequency.value = 2400; b.Q.value = .3; g.gain.value = .011; s.connect(b).connect(g).connect(rainBus); s.start(); }
+  rainBus.gain.setTargetAtTime(level * (inside ? .6 : 1), now(), .5); rainBus.f.frequency.setTargetAtTime(inside ? 900 : 9000, now(), .3);
+}
+setInterval(() => { if (rainOn && rainBus && ready()) { const t = now(); if (rainT < t + .3) { rainT = Math.max(rainT, t); drops(rainT, 2 + R() * 3 | 0); rainT += .25; } } }, 120);

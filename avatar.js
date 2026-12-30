@@ -95,7 +95,7 @@ export class Avatar {
     const v = this.speed;
     if (v > .15) { // 걷기와 달리기: 이동한 거리만큼 발이 움직입니다
       const run = v > 2.5; this.ph = (this.ph + dt * v / (run ? 1.9 : 1.15)) % 1;
-      const f = Math.floor(this.ph * 4), q = this.ph * 4 - f, odd = f === 2;
+      const f = Math.floor(this.ph * 4); if (f % 2 === 0 && f !== this.foot) this.steps = (this.steps || 0) + 1; this.foot = f; const q = this.ph * 4 - f, odd = f === 2;
       row = run ? (f % 2 ? 4 : 3) : (f % 2 ? 2 : 1);
       if (odd) row = run ? 6 : 5;
       hop = run ? (f % 2 ? Math.sin(q * Math.PI) * .07 + .03 : .02 * Math.abs(q - .5)) : (f % 2 ? .014 * Math.sin(q * Math.PI) + .008 : 0);

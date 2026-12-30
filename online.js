@@ -61,15 +61,16 @@ async function open() {
 
   // ---------- 방명록: 글 하나가 중계 서버에 남는 메시지 하나입니다. 다녀간 기기마다 사본을 두고, 서버에서 사라진 글은 다시 올립니다 ----------
   const bookKey = 'puppy.book.' + id, book = new Map(), kept = new Map(clients.map(c => [c, new Set()])); let bookCb = null, saveB = 0;
-  const line = e => JSON.stringify([id, e.id, e.to || '', e.n, e.t, e.x]), tagB = m => (m.d ? 'x' : '') + (m.d || m.e.id);
+  const line = e => JSON.stringify([id, e.id, e.to || '', e.n, e.t, e.x, ...(e.u ? [e.u] : [])]), tagB = m => m.d ? 'x' + m.d : m.e.id + ':' + (m.e.u || 0); // u는 고친 시각
   async function keep(m, fresh) {
     if (!m || typeof m.pub !== 'string' || typeof m.sig !== 'string') return false; const by = await idOf(m.pub).catch(() => ''), k = m.d || m.e?.id; if (typeof k !== 'string' || !/^[\w-]{12}$/.test(k)) return false;
     const cur = book.get(k);
     if (m.d) { if (cur?.m.d || !await check(m.pub, m.sig, 'del:' + id + ':' + k) || (by !== id && cur && cur.by !== by)) return !!cur?.m.d; book.set(k, { m, by }); }
     else {
-      const e = m.e; if (cur && !(cur.m.d && cur.by !== id && cur.by !== by)) return !cur.m.d;
+      const e = m.e, newer = v => v && !v.m.d && v.by === by && v.m.e.t === e.t && (v.m.e.to || '') === (e.to || '') && Number.isFinite(e.u) && e.u > (v.m.e.u || 0) && e.u < Date.now() + 6e5; // 글쓴이만 고칠 수 있습니다
+      if (cur && !newer(cur) && !(cur.m.d && cur.by !== id && cur.by !== by)) return !cur.m.d;
       if (typeof e.x !== 'string' || !e.x || e.x.length > 200 || typeof e.n !== 'string' || !e.n || e.n.length > 8 || !Number.isFinite(e.t) || e.t > Date.now() + 6e5 || (e.to && typeof e.to !== 'string') || !await check(m.pub, m.sig, line(e))) return false;
-      if (book.get(k) && !cur) return true; book.set(k, { m, by });
+      const now = book.get(k); if (now && now !== cur && !newer(now)) return true; book.set(k, { m, by });
     }
     clearTimeout(saveB); saveB = setTimeout(() => { ls.set(bookKey, [...book.values()].map(v => v.m).slice(-400)); bookCb?.(); }, fresh ? 0 : 150); return true;
   }
@@ -80,6 +81,7 @@ async function open() {
     me: own.id, owner, on(f) { bookCb = f; f(); },
     list: () => [...book.values()].filter(v => !v.m.d).map(v => ({ ...v.m.e, by: v.by, crown: v.by === id })).sort((a, b) => a.t - b.t),
     async add(n, x, to) { const e = { id: b64(crypto.getRandomValues(new Uint8Array(9))), n, t: Date.now(), x }; if (to) e.to = to; const m = { e, pub: own.pub, sig: await sign(line(e)) }; await keep(m, true); await putBook(m); return up(); },
+    async edit(k, x) { const o = book.get(k); if (!o || o.m.d || o.by !== own.id) return; const e = { ...o.m.e, x, u: Date.now() }, m = { e, pub: own.pub, sig: await sign(line(e)) }; await keep(m, true); await putBook(m); return up(); },
     async del(k) { const m = { d: k, pub: own.pub, sig: await sign('del:' + id + ':' + k) }; await keep(m, true); await putBook(m); },
   };
   for (const c of clients) {

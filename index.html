@@ -103,8 +103,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--pink);outline-o
 #add{padding:0 16px}#add label{display:flex;align-items:center;gap:10px;min-height:46px;font-size:15px}#add label span{width:64px}#add label{position:relative}#add input[type=file]{position:absolute;inset:0;opacity:0;width:100%}#add em{font-style:normal;display:flex;align-items:center}#add label:focus-within em{outline:3px solid var(--pink)}#add input[type=text]{flex:1;height:42px;border-radius:14px;border:0;padding:0 12px;font-size:16px;user-select:text;-webkit-user-select:text}
 #iris{position:fixed;inset:0;z-index:30;pointer-events:none;background:#fff;opacity:0;transition:opacity .28s}#iris.on{opacity:1}
 </style>
-<link rel="stylesheet" href="./social.css?v=219cbed927">
-<script type="importmap">{"imports":{"three":"./three.js?v=08fd7545d1","./BufferGeometryUtils.js":"./BufferGeometryUtils.js?v=c25b7930e5","./RoundedBoxGeometry.js":"./RoundedBoxGeometry.js?v=d20aeaf707","./avatar.js":"./avatar.js?v=31d8df0168","./bgm.js":"./bgm.js?v=a2e8767e35","./bot.js":"./bot.js?v=d5ab4d8802","./items.js":"./items.js?v=71ba713f88","./main.js":"./main.js?v=318bd12a4e","./mqtt.js":"./mqtt.js?v=a40456086c","./online.js":"./online.js?v=584d348da4","./pixel.js":"./pixel.js?v=897e1032c4","./pow.js":"./pow.js?v=fc5b319047","./sky.js":"./sky.js?v=af9f5cacf8","./social.js":"./social.js?v=2f62444bad","./sound.js":"./sound.js?v=ba02824ffe","./three.js":"./three.js?v=08fd7545d1","./word.js":"./word.js?v=50fb27def7","./world.js":"./world.js?v=444c6e7484"}}</script>
+<link rel="stylesheet" href="./social.css?v=52561b5493">
+<script type="importmap">{"imports":{"three":"./three.js?v=08fd7545d1","./BufferGeometryUtils.js":"./BufferGeometryUtils.js?v=c25b7930e5","./RoundedBoxGeometry.js":"./RoundedBoxGeometry.js?v=d20aeaf707","./avatar.js":"./avatar.js?v=31d8df0168","./bgm.js":"./bgm.js?v=a2e8767e35","./bot.js":"./bot.js?v=d5ab4d8802","./items.js":"./items.js?v=71ba713f88","./main.js":"./main.js?v=6dd104b78e","./mqtt.js":"./mqtt.js?v=a40456086c","./online.js":"./online.js?v=584d348da4","./pixel.js":"./pixel.js?v=897e1032c4","./pow.js":"./pow.js?v=fc5b319047","./sky.js":"./sky.js?v=af9f5cacf8","./social.js":"./social.js?v=2f62444bad","./sound.js":"./sound.js?v=ba02824ffe","./three.js":"./three.js?v=08fd7545d1","./word.js":"./word.js?v=50fb27def7","./world.js":"./world.js?v=444c6e7484"}}</script>
 </head>
 <body>
 <canvas id="gl" aria-label="퍼피월드 게임 화면"></canvas>
@@ -136,7 +136,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--pink);outline-o
   <div id="info"><button id="where" class="glass" aria-label="접속 상태"></button>
     <button class="ic glass" id="bbook" aria-label="방명록"><svg viewBox="0 0 24 24"><path d="M5 4.500h11.500a2.500 2.500 0 0 1 2.500 2.500v12.500H7.500A2.500 2.500 0 0 1 5 17zM5 17a2.500 2.500 0 0 1 2.500-2.500H19M9 8h6"/></svg><i hidden></i></button><div id="people" class="glass" hidden></div></div>
   <div id="tools">
-    <button class="ic glass" id="bsnd" aria-label="노래 켜기"><svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9.700l5 5M20.500 9.700l-5 5"/></svg></button>
+    <button class="ic glass" id="bsnd" aria-label="노래 켜기"><span class="eq"><i></i><i></i><i></i><i></i></span></button>
     <button class="ic glass" id="binv" aria-label="친구 초대"><svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="3.600"/><path d="M3.500 20a6.500 6.500 0 0 1 13 0M19 8v6M16 11h6"/></svg></button>
     <button class="ic glass" id="bfur" aria-label="가구 꾸미기"><svg viewBox="0 0 24 24"><path d="M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3"/><path d="M3 12.5a2 2 0 0 1 4 0V14h10v-1.5a2 2 0 0 1 4 0V18H3zM6 18v2M18 18v2"/></svg></button>
     <button class="ic glass" id="bwar" aria-label="옷장"><svg viewBox="0 0 24 24"><path d="M12 9V7.6a2.1 2.1 0 1 0-2.1-2.1"/><path d="m12 9 8.6 6.6A1.4 1.4 0 0 1 19.700 18H4.300a1.400 1.400 0 0 1-.9-2.400z"/></svg></button>
@@ -193,6 +193,6 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--pink);outline-o
 })();
 </script>
 <script type="module" src="./online.js?v=584d348da4"></script>
-<script type="module" src="./main.js?v=318bd12a4e"></script>
+<script type="module" src="./main.js?v=6dd104b78e"></script>
 </body>
 </html>

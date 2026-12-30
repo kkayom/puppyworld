@@ -1,7 +1,9 @@
 // 방명록, 프로필, 미니게임(가위바위보, 끝말잇기)
 export const svg = p => { const t = document.createElement('template'); t.innerHTML = `<svg viewBox="0 0 24 24">${p}</svg>`; return t.content.firstChild; };
 export const crownIcon = () => { const t = document.createElement('template'); t.innerHTML = '<svg class="cr" viewBox="0 0 22 20" role="img" aria-label="서버장"><path d="M2 5.500 6.500 10 11 2l4.500 8L20 5.500 18.500 18h-15z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>'; return t.content.firstChild; };
-import { pixel } from './pixel.js';
+import { pixel, MOODS } from './pixel.js';
+import { picture, makePad, makePhoto } from './doodle.js';
+import { UPDATES } from './updates.js';
 import { board, isWord, wrong, heads, loadWords, LIMIT, READY } from './word.js';
 const HANDS = { r: '바위', s: '가위', p: '보' }, BEAT = { r: 's', s: 'p', p: 'r' }, GAMES = { rps: '가위바위보', word: '끝말잇기' };
 export const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, '0')).join('');
@@ -21,7 +23,8 @@ export function makeSocial(X) {
     closeWho(); X.closePops(); target = a; whoEl = el('div'); whoEl.id = 'who';
     const mk = (n, p, f) => { const b = btn('', null, () => { closeWho(); f(); }), i = el('span', 'ic glass'); i.append(svg(p)); b.append(i, n); return b; };
     whoEl.append(mk('프로필', '<circle cx="12" cy="8.500" r="3.800"/><path d="M4.500 20a7.500 7.500 0 0 1 15 0"/>', () => profile(a)));
-    if (a !== X.me()) whoEl.append(mk('미니게임', '<path d="M7.500 7.500h9a5 5 0 0 1 4.800 6.300l-.8 2.900a2.300 2.300 0 0 1-4 .8L15 15.500H9l-1.500 2a2.300 2.300 0 0 1-4-.8l-.8-2.900a5 5 0 0 1 4.800-6.300zM8 10v3M6.500 11.500h3M15.500 10.500v.1M17.500 12.700v.1"/>', () => pickGame(a)), mk('행동', '<path d="M8 11V5.500a1.500 1.500 0 0 1 3 0V10M11 10V4.200a1.500 1.500 0 0 1 3 0V10M14 10V5.500a1.500 1.500 0 0 1 3 0V13M8 11V9.500a1.500 1.500 0 0 0-3 0V14.500a6 6 0 0 0 12 0V13"/>', () => actions(a)));
+    if (a === X.me()) whoEl.append(mk('옷장', '<path d="M12 9V7.600a2.100 2.100 0 1 0-2.100-2.100"/><path d="m12 9 8.600 6.600A1.400 1.400 0 0 1 19.700 18H4.300a1.400 1.400 0 0 1-.9-2.400z"/>', X.wardrobe), mk('업데이트', '<path d="M5 10v4h3l7 4V6l-7 4zM18 9.500a3.500 3.500 0 0 1 0 5M8 14v5h3v-3.500"/>', news));
+    else whoEl.append(mk('미니게임', '<path d="M7.500 7.500h9a5 5 0 0 1 4.800 6.300l-.8 2.900a2.300 2.300 0 0 1-4 .8L15 15.500H9l-1.500 2a2.300 2.300 0 0 1-4-.8l-.8-2.900a5 5 0 0 1 4.800-6.300zM8 10v3M6.500 11.500h3M15.500 10.500v.1M17.500 12.700v.1"/>', () => pickGame(a)), mk('행동', '<path d="M8 11V5.500a1.500 1.500 0 0 1 3 0V10M11 10V4.200a1.500 1.500 0 0 1 3 0V10M14 10V5.500a1.500 1.500 0 0 1 3 0V13M8 11V9.500a1.500 1.500 0 0 0-3 0V14.500a6 6 0 0 0 12 0V13"/>', () => actions(a)));
     whoEl.style.visibility = 'hidden'; root.append(whoEl);
   }
   const HAMMER = '<rect x="3.500" y="4" width="11" height="7" rx="1.500" transform="rotate(-20 9 7.500)"/><path d="M6 4.500l2.300 6.500M11.300 2.700l2.300 6.500M11 10.800 16.500 21"/>';
@@ -31,13 +34,25 @@ export function makeSocial(X) {
     whoEl.style.transform = `translate(${Math.min(innerWidth - w - 8, Math.max(8, m[1] - w / 2)).toFixed(1)}px,${Math.max(70, m[2] - up - h - tag.children[1].offsetHeight - 6).toFixed(1)}px)`;
   }
 
+  // ---------- 업데이트 소식 ----------
+  function news() {
+    const b = el('div', 'box news'), l = el('div', 'nl'); for (const [d, v] of UPDATES) { const [y, m, q] = d.split('-').map(Number); l.append(el('h3', '', `${y}년 ${m}월 ${q}일`)); for (const [n, how] of v) { const i = el('div', 'nw'); i.append(el('b', '', `${n} 기능이 생성되었습니다`), el('p', '', `(${how}) 이렇게 사용 가능합니다`)); l.append(i); } }
+    b.append(el('h2', '', '업데이트'), l, btns(btn('', '닫기', shut))); show(b, shut);
+  }
+
   // ---------- 프로필 ----------
   const rec = () => { const r = store.get('rec', [0, 0, 0]); return Array.isArray(r) ? r.slice(0, 3).map(v => v | 0) : [0, 0, 0]; };
   const time = t => new Date(t).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
+  // 오늘의 기분: 날이 바뀌면 다시 고릅니다
+  const today = () => new Date().toDateString(), mood = () => { const m = store.get('mood', null); return m?.d === today() && Object.hasOwn(MOODS, m.m) ? m.m : ''; };
+  function moods(box) { const draw = () => { box.textContent = ''; for (const [k, n] of Object.entries(MOODS)) { const b = btn(k === mood() ? 'on' : '', null, () => { store.set('mood', { d: today(), m: k === mood() ? '' : k }); if (X.me().since) net.send({ md: mood() }); draw(); }); b.append(pixel('m_' + k), n); b.setAttribute('aria-pressed', k === mood()); box.append(b); } }; draw(); return box; }
   function profile(a) {
     const b = el('div', 'box pf'), c = el('canvas'), h = el('h2'), d = el('dl'), r = a === X.me() ? rec() : (Array.isArray(a.rec) ? a.rec : []).slice(0, 3).map(v => Math.max(0, v | 0)); X.shot(a, c); h.append(nameEl(a));
-    const rows = [['성별', X.gender(a)], ['지금 있는 곳', X.zoneOf(a) === 'in' ? '집 안' : '집 앞'], ['입장한 시각', a.since > 1e12 ? time(a.since) : '방금'], ['미니게임', `${r[0] || 0}승 ${r[1] || 0}패 ${r[2] || 0}무`]]; if (a.bot) rows.unshift(['역할', '테스트 친구']); if (a.crown) rows.unshift(['역할', '서버장']);
-    for (const [k, v] of rows) d.append(el('dt', '', k), el('dd', '', v)); b.append(c, h, d);
+    const rows = [['성별', X.gender(a)], ['지금 있는 곳', X.zoneOf(a) === 'in' ? '집 안' : '집 앞'], ['입장한 시각', a.since > 1e12 ? time(a.since) : '방금'], ['미니게임', `${r[0] || 0}승 ${r[1] || 0}패 ${r[2] || 0}무`]]; const md = a === X.me() ? '' : Object.hasOwn(MOODS, a.md ?? '') ? a.md : ''; if (md) { const v = el('span', 'md'); v.append(pixel('m_' + md), MOODS[md]); rows.unshift(['오늘의 기분', v]); } if (a.bot) rows.unshift(['역할', '테스트 친구']); if (a.crown) rows.unshift(['역할', '서버장']);
+    for (const [k, v] of rows) { const q = el('dd'); q.append(v); d.append(el('dt', '', k), q); } b.append(c, h);
+    if (a === X.me()) { // 한마디는 본인만 고칩니다
+      const f = el('form', 'mo'), i = el('input'), go = el('button', '', '저장'); i.maxLength = 20; i.value = store.get('mo', ''); i.placeholder = '한마디를 적어보세요 (20자)'; i.autocomplete = 'off'; i.enterKeyHint = 'done'; i.setAttribute('aria-label', '한마디'); f.append(i, go); f.onsubmit = e => { e.preventDefault(); const v = clean(i.value, 20); store.set('mo', v); net.send({ mo: v }); i.value = v; i.blur(); toast(v ? '한마디를 바꿨어요' : '한마디를 지웠어요'); }; b.append(f, moods(el('div', 'moods')));
+    } else if (a.mo) b.append(el('p', 'mo', a.mo)); b.append(d);
     b.append(a === X.me() ? btns(btn('', '닫기', shut)) : btns(btn('', '닫기', shut), btn('go', '미니게임', () => pickGame(a)))); show(b, shut);
   }
 
@@ -149,35 +164,42 @@ export function makeSocial(X) {
   const closeMenu = () => { menu?.remove(); menu = null; panel?.querySelector('.held')?.classList.remove('held'); };
   function openMenu(e, b) {
     closeMenu(); menu = el('div'); menu.id = 'bmenu'; b.classList.add('held'); navigator.vibrate?.(12);
-    if (e.by === bk.me) menu.append(btn('', '수정', () => { closeMenu(); setReply(e, true); $('binput').focus(); }));
+    if (e.by === bk.me && !e.p) menu.append(btn('', '수정', () => { closeMenu(); setReply(e, true); $('binput').focus(); }));
     const d = btn('del', '삭제', () => { if (d.dataset.s) { closeMenu(); if (edit?.id === e.id || reply?.id === e.id) setReply(null); return bk.del(e.id); } d.dataset.s = 1; d.textContent = '정말 삭제'; }); menu.append(d); panel.append(menu);
     const p = panel.getBoundingClientRect(), r = b.getBoundingClientRect(), w = menu.offsetWidth, h = menu.offsetHeight, up = r.top - h - 8 - p.top; menu.style.left = Math.min(p.width - w - 10, Math.max(10, (e.by === bk.me ? r.right - w : r.left) - p.left)) + 'px'; menu.style.top = (up > 56 ? up : Math.min(p.height - h - 70, r.bottom - p.top + 8)) + 'px';
   }
   function holdable(b, e) {
     if (e.by !== bk.me && !bk.owner) return b; b.classList.add('can'); b.tabIndex = 0; b.setAttribute('aria-haspopup', 'true'); let at = null; const stop = () => { clearTimeout(hold); at = null; b.classList.remove('press'); };
-    b.addEventListener('pointerdown', q => { if (q.button) return; stop(); at = [q.clientX, q.clientY]; b.classList.add('press'); hold = setTimeout(() => { stop(); if (b.isConnected) openMenu(e, b); }, 450); });
+    b.addEventListener('pointerdown', q => { if (q.button) return; stop(); at = [q.clientX, q.clientY]; b.classList.add('press'); b.dataset.held = ''; hold = setTimeout(() => { stop(); b.dataset.held = 1; if (b.isConnected) openMenu(e, b); }, 450); });
     b.addEventListener('pointermove', q => { if (at && Math.hypot(q.clientX - at[0], q.clientY - at[1]) > 9) stop(); }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, stop);
-    b.addEventListener('contextmenu', q => { q.preventDefault(); if (q.pointerType !== 'touch') { stop(); openMenu(e, b); } }); b.addEventListener('keydown', q => { if (q.key === 'Enter') openMenu(e, b); }); return b;
+    b.addEventListener('contextmenu', q => { q.preventDefault(); if (q.pointerType !== 'touch') { stop(); openMenu(e, b); } }); b.addEventListener('keydown', q => { if (q.key === 'Enter' && !e.p) openMenu(e, b); }); return b;
   }
+  // 말풍선 하나. 그림은 메시지로 보낸 사진처럼 보이고, 누르면 크게 봅니다
+  const bub = e => { if (!e.p) return holdable(el('div', 'b', clean(e.x, 200)), e); const b = btn('b pic', null, () => { if (b.dataset.held) { b.dataset.held = ''; return; } openPhoto(e.id); }); b.append(picture(e.p)); return holdable(b, e); };
+  let album = null, photo = null, pad = null; const pics = () => bk.list().filter(e => e.p), closePhoto = () => { photo?.remove(); photo = null; }, closePad = () => { pad?.remove(); pad = null; };
+  function openPhoto(id) { closePhoto(); const l = pics(); if (!l.length) return; photo = makePhoto({ el, btn, svg, list: l, start: id, title: e => nameEl({ name: clean(e.n, 8), crown: e.crown }), when: stamp, can: e => e.by === bk.me || bk.owner, del: async (e, next) => { closePhoto(); await bk.del(e.id); if (next) openPhoto(next); }, close: closePhoto }); root.append(photo); photo.ready(); }
+  function setAlbum(v) { closeMenu(); album = v; panel.classList.toggle('album', v); $('bttl').textContent = v ? '그림' : '방명록'; $('bpic').classList.toggle('on', v); $('bpic').setAttribute('aria-label', v ? '글 보기' : '그림만 보기'); if (v) grid(); else $('bmsgs').scrollTop = $('bmsgs').scrollHeight; }
+  function grid() { const G = $('bgrid'), l = pics(); G.textContent = ''; const g = el('div', 'gr'); for (const e of [...l].reverse()) { const b = btn('', null, () => openPhoto(e.id)); b.append(picture(e.p)); b.setAttribute('aria-label', `${clean(e.n, 8)}님의 그림`); g.append(b); } G.append(l.length ? g : el('p', 'empty', '아직 그림이 없어요'), l.length ? el('p', 'cnt', `그림 ${l.length}장`) : ''); }
+  function openPad() { closeMenu(); if (edit) setReply(null); $('binput').blur(); closePad(); pad = makePad({ el, btn, svg, toast, close: closePad, send: async p => { const to = reply?.id; if (to) opened.add(to); setReply(null); closePad(); const sent = await bk.add(X.me().name, '', { to, p }); draw(!to); if (!sent) toast('지금은 연결이 끊겨서, 다시 연결되면 친구에게 보여요'); } }); panel.append(pad); }
   function draw(down, keep) {
-    fresh(); if (!panel) return; closeMenu(); const M = $('bmsgs'), l = bk.list(), low = down || !keep && M.scrollHeight - M.scrollTop - M.clientHeight < 60, top = M.scrollTop; M.textContent = ''; let last = '';
+    fresh(); if (!panel) return; closeMenu(); if (album) grid(); const M = $('bmsgs'), l = bk.list(), low = down || !keep && M.scrollHeight - M.scrollTop - M.clientHeight < 60, top = M.scrollTop; M.textContent = ''; let last = '';
     const roots = l.filter(e => !e.to), ids = new Set(roots.map(e => e.id)), kids = {}; for (const e of l) if (e.to && ids.has(e.to)) (kids[e.to] ||= []).push(e);
     const nm = e => { const n = el('div', 'n'); n.append(nameEl({ name: clean(e.n, 8), crown: e.crown })); return n; }, foot = e => { const f = el('div', 'f'); f.append(el('span', '', stamp(e.t) + (e.u ? ' · 수정됨' : ''))); const n = kids[e.id]?.length; f.append(n ? btn('fold', `댓글 ${n}개 ${opened.has(e.id) ? '접기' : '보기'}`, () => { opened.has(e.id) ? opened.delete(e.id) : opened.add(e.id); if (reply?.id === e.id) setReply(null); draw(false, true); }) : btn('', '댓글', () => { setReply(e); $('binput').focus(); })); return f; };
-    for (const e of roots) { const d = day(e.t); if (d !== last) { M.append(el('div', 'day', d)); last = d; } const g = el('div', 'g' + (e.by === bk.me ? ' mine' : '')); g.append(nm(e), holdable(el('div', 'b', clean(e.x, 200)), e), foot(e)); if (kids[e.id] && opened.has(e.id)) {
-      const c = el('div', 'c'); for (const k of kids[e.id]) { const q = el('div', 'k' + (k.by === bk.me ? ' own' : '')), h = nm(k); h.append(el('em', '', (day(k.t) === d ? time(k.t) : stamp(k.t)) + (k.u ? ' · 수정됨' : ''))); q.append(h, holdable(el('div', 'b', clean(k.x, 200)), k)); c.append(q); }
+    for (const e of roots) { const d = day(e.t); if (d !== last) { M.append(el('div', 'day', d)); last = d; } const g = el('div', 'g' + (e.by === bk.me ? ' mine' : '')); g.append(nm(e), bub(e), foot(e)); if (kids[e.id] && opened.has(e.id)) {
+      const c = el('div', 'c'); for (const k of kids[e.id]) { const q = el('div', 'k' + (k.by === bk.me ? ' own' : '')), h = nm(k); h.append(el('em', '', (day(k.t) === d ? time(k.t) : stamp(k.t)) + (k.u ? ' · 수정됨' : ''))); q.append(h, bub(k)); c.append(q); }
       c.append(btn('more', '댓글 달기', () => { setReply(e); $('binput').focus(); })); g.append(c); } M.append(g); }
     if (!roots.length) M.append(el('p', 'empty', '아직 글이 없어요. 첫 방명록을 남겨보세요')); M.scrollTop = low ? M.scrollHeight : top;
   }
   const vv = self.visualViewport, fit = () => { if (!panel || !vv) return; const kb = innerHeight - vv.height > 120; panel.style.top = kb ? vv.offsetTop + 8 + 'px' : ''; panel.style.bottom = 'auto'; panel.style.height = kb ? vv.height - 16 + 'px' : ''; if (!kb) panel.style.bottom = ''; const M = $('bmsgs'); if (kb && !reply && !edit) M.scrollTop = M.scrollHeight; }; vv?.addEventListener('resize', fit); vv?.addEventListener('scroll', fit);
-  const closeBook = () => { clearTimeout(hold); closeMenu(); fresh(); panel?.remove(); panel = null; reply = edit = null; $('bbook').classList.remove('on'); $('bbook').setAttribute('aria-expanded', false); fresh(); };
+  const closeBook = () => { clearTimeout(hold); closeMenu(); closePhoto(); closePad(); fresh(); panel?.remove(); panel = null; album = false; reply = edit = null; $('bbook').classList.remove('on'); $('bbook').setAttribute('aria-expanded', false); fresh(); };
   // 방명록 밖을 누르면 닫힙니다 (아이콘은 자기가 열고 닫습니다)
-  document.addEventListener('pointerdown', e => { if (menu && !menu.contains(e.target)) closeMenu(); if (panel && !panel.contains(e.target) && !$('bbook').contains(e.target)) closeBook(); }, true);
+  document.addEventListener('pointerdown', e => { if (menu && !menu.contains(e.target)) closeMenu(); if (panel && !photo?.contains(e.target) && !panel.contains(e.target) && !$('bbook').contains(e.target)) closeBook(); }, true);
   $('bbook').onclick = () => {
     if (panel) return closeBook(); if (!bk) return toast('방명록을 불러오는 중이에요'); X.closePops(); closeWho(); panel = el('div'); panel.id = 'book'; $('bbook').classList.add('on'); $('bbook').setAttribute('aria-expanded', true); const h = el('header'), t = el('div'), M = el('div'), R = el('div'), f = el('form'), i = el('input'), s = el('button'); M.id = 'bmsgs'; R.id = 'bre'; R.hidden = true; f.id = 'bform'; i.id = 'binput'; i.maxLength = 200; i.autocomplete = 'off'; i.enterKeyHint = 'send'; i.setAttribute('aria-label', '방명록 글'); s.append(svg('<path d="M12 19V5M6 11l6-6 6 6"/>')); s.setAttribute('aria-label', '남기기'); s.addEventListener('pointerdown', e => e.preventDefault());
-    t.append(el('b', '', '방명록')); h.append(t); const x = btn('', '✕', () => setReply(null)); x.setAttribute('aria-label', '취소'); R.append(el('span'), x); f.append(i, s); panel.append(h, M, R, f); root.append(panel); setReply(null);
+    const T = el('b', '', '방명록'), P = btn('', null, () => setAlbum(!album)), G = el('div'), D = btn('dr', null, openPad); T.id = 'bttl'; P.id = 'bpic'; G.id = 'bgrid'; P.append(svg('<rect x="3.500" y="5" width="17" height="14" rx="3"/><path d="M4 16.500l4.500-4.500 4 4 2.500-2.500 5 4.500"/><circle cx="15.500" cy="9.300" r="1.200"/>')); P.setAttribute('aria-label', '그림만 보기'); D.append(svg('<path d="M14.500 5.500l4 4L9 19l-5 1 1-5zM12.500 7.500l4 4"/>')); D.setAttribute('aria-label', '그림 그리기'); t.append(T); h.append(t, P); const x = btn('', '✕', () => setReply(null)); x.setAttribute('aria-label', '취소'); R.append(el('span'), x); f.append(D, i, s); panel.append(h, M, G, R, f); root.append(panel); setReply(null);
     f.onsubmit = async e => { e.preventDefault(); const v = clean(i.value, 200); if (!v) return; const to = reply?.id, fix = edit?.id; if (to) opened.add(to); setReply(null); i.value = ''; const sent = fix ? await bk.edit(fix, { x: v }) : await bk.add(X.me().name, v, { to }); draw(!to && !fix); if (!sent) toast('지금은 연결이 끊겨서, 다시 연결되면 친구에게 보여요'); }; draw(true); fit();
   };
-  addEventListener('keydown', e => { if (e.key === 'Escape') { if (menu) closeMenu(); else if (panel) closeBook(); else if (veil && !G && !ask) shut(); closeWho(); } });
+  addEventListener('keydown', e => { if (photo && /^Arrow(Left|Right)$/.test(e.key)) photo.move(e.key === 'ArrowLeft' ? -1 : 1); if (e.key === 'Escape') { if (photo) closePhoto(); else if (pad) closePad(); else if (menu) closeMenu(); else if (panel) closeBook(); else if (veil && !G && !ask) shut(); closeWho(); } });
 
-  return { openBook: () => { if (!panel) $('bbook').click(); }, who, closeWho, at: () => target, place, heard, gone, rec, say, open: () => !!(panel || veil), my: () => X.my, book(b, my) { bk = b; X.my = my; b.on(() => draw()); } };
+  return { moods, mood, openBook: () => { if (!panel) $('bbook').click(); }, who, closeWho, at: () => target, place, heard, gone, rec, say, open: () => !!(panel || veil), my: () => X.my, book(b, my) { bk = b; X.my = my; b.on(() => draw()); } };
 }

@@ -103,8 +103,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--pink);outline-o
 #add{padding:0 16px}#add label{display:flex;align-items:center;gap:10px;min-height:46px;font-size:15px}#add label span{width:64px}#add label{position:relative}#add input[type=file]{position:absolute;inset:0;opacity:0;width:100%}#add em{font-style:normal;display:flex;align-items:center}#add label:focus-within em{outline:3px solid var(--pink)}#add input[type=text]{flex:1;height:42px;border-radius:14px;border:0;padding:0 12px;font-size:16px;user-select:text;-webkit-user-select:text}
 #iris{position:fixed;inset:0;z-index:30;pointer-events:none;background:#fff;opacity:0;transition:opacity .28s}#iris.on{opacity:1}
 </style>
-<link rel="stylesheet" href="./social.css?v=34d6c64a0d">
-<script type="importmap">{"imports":{"three":"./three.js?v=08fd7545d1","./BufferGeometryUtils.js":"./BufferGeometryUtils.js?v=c25b7930e5","./RoundedBoxGeometry.js":"./RoundedBoxGeometry.js?v=d20aeaf707","./avatar.js":"./avatar.js?v=31d8df0168","./bgm.js":"./bgm.js?v=2b70abe3f5","./bot.js":"./bot.js?v=d5ab4d8802","./items.js":"./items.js?v=1a05de24d1","./main.js":"./main.js?v=e987a7a5cd","./mqtt.js":"./mqtt.js?v=a40456086c","./online.js":"./online.js?v=7919450aa3","./pixel.js":"./pixel.js?v=55c0def512","./pow.js":"./pow.js?v=fc5b319047","./sky.js":"./sky.js?v=af9f5cacf8","./social.js":"./social.js?v=6509e640cc","./sound.js":"./sound.js?v=e94158ab9f","./three.js":"./three.js?v=08fd7545d1","./word.js":"./word.js?v=50fb27def7","./world.js":"./world.js?v=444c6e7484"}}</script>
+<link rel="stylesheet" href="./social.css?v=e100946a37">
+<script type="importmap">{"imports":{"three":"./three.js?v=08fd7545d1","./BufferGeometryUtils.js":"./BufferGeometryUtils.js?v=c25b7930e5","./RoundedBoxGeometry.js":"./RoundedBoxGeometry.js?v=d20aeaf707","./avatar.js":"./avatar.js?v=31d8df0168","./bgm.js":"./bgm.js?v=97d219ea4c","./bot.js":"./bot.js?v=c280fd6f08","./doodle.js":"./doodle.js?v=d8d4846c7f","./items.js":"./items.js?v=1a05de24d1","./main.js":"./main.js?v=97e4b54d1a","./mqtt.js":"./mqtt.js?v=a40456086c","./online.js":"./online.js?v=7121877f8f","./pets.js":"./pets.js?v=0b7bde4c33","./pixel.js":"./pixel.js?v=d151356802","./pow.js":"./pow.js?v=89fc813a4a","./sky.js":"./sky.js?v=fea672c1d5","./social.js":"./social.js?v=07d7da2a72","./sound.js":"./sound.js?v=12a026e883","./three.js":"./three.js?v=08fd7545d1","./updates.js":"./updates.js?v=a01aa5cd14","./word.js":"./word.js?v=50fb27def7","./world.js":"./world.js?v=5929a658b3"}}</script>
 </head>
 <body>
 <canvas id="gl" aria-label="퍼피월드 게임 화면"></canvas>
@@ -128,6 +128,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--pink);outline-o
       <button type="button" id="sexf"><canvas></canvas><span>여자</span></button>
       <button type="button" id="sexm"><canvas></canvas><span>남자 <small>임시</small></span></button>
     </div>
+    <label>오늘의 기분은 어때요?</label>
+    <div id="moods" class="moods"></div>
     <div id="sexgo"><button type="button" id="sexback">뒤로</button><button type="submit">입장</button></div>
   </form>
 </div>
@@ -196,7 +198,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--pink);outline-o
   else addEventListener('error', function (e) { if (e.target && e.target.tagName === 'SCRIPT') say('파일을 받지 못했어요. 새로고침해주세요'); }, true);
 })();
 </script>
-<script type="module" src="./online.js?v=7919450aa3"></script>
-<script type="module" src="./main.js?v=e987a7a5cd"></script>
+<script type="module" src="./online.js?v=7121877f8f"></script>
+<script type="module" src="./main.js?v=97e4b54d1a"></script>
 </body>
 </html>

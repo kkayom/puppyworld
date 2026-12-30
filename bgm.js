@@ -1,4 +1,4 @@
-// 배경 음악: 유튜브 공식 플레이어를 씁니다 (볼륨 조절이 됩니다). 들어올 때마다 순서를 새로 섞고, 한 바퀴 돌 때까지 같은 곡은 다시 나오지 않습니다
+// 배경 음악: 유튜브 공식 플레이어를 씁니다 (볼륨 조절이 됩니다). 한 파크 사람들은 같은 곡의 같은 부분을 함께 듣습니다. 저마다 자기 플레이어로 틀고, 곡과 위치만 서로 맞춥니다
 export const SONGS = [
   ['DC13_hnbzCA', 'Y (Please Tell Me Why)', '프리스타일'],
   ['2uyHtg56yTY', '몽환의 숲', '키네틱 플로우'],
@@ -23,20 +23,32 @@ export const SONGS = [
   ['BYxpQSwhR6E', '잊혀지다', '원써겐, 주보라'],
   ['sPgaPmy54tI', '이별후애', '원써겐, 주보라'],
 ];
-export function shuffled(n, last = -1) { const a = Array.from({ length: n }, (_, k) => k); for (let k = n - 1; k > 0; k--) { const j = Math.random() * (k + 1) | 0; [a[k], a[j]] = [a[j], a[k]]; } if (n > 1 && a[0] === last) [a[0], a[n - 1]] = [a[n - 1], a[0]]; return a; }
+// 섞는 번호 k가 같으면 누구의 기기에서나 같은 순서가 나옵니다. 한 바퀴 돌 때까지 같은 곡은 다시 나오지 않습니다
+export function order(k) { let s = k >>> 0; const r = () => { s = s + 0x6d2b79f5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }, a = SONGS.map((_, j) => j); for (let j = a.length - 1; j > 0; j--) { const q = r() * (j + 1) | 0; [a[j], a[q]] = [a[q], a[j]]; } return a; }
 export function makeBgm({ holder, state, volume = .35 }) {
-  const bad = new Set(); let queue = shuffled(SONGS.length), p = null, i = queue.shift(), playing = false, want = false, vol = volume, fails = 0;
-  const next = () => { queue = queue.filter(k => !bad.has(k)); if (!queue.length) queue = shuffled(SONGS.length, i).filter(k => !bad.has(k)); return queue.shift() ?? i; }, tell = () => state({ playing, want, song: i }), set = () => p?.setVolume(Math.round(vol * 100));
+  // i 곡, k 섞는 번호, n 곡이 바뀐 횟수. n이 큰 쪽이 지금 파크에서 나오는 노래입니다
+  let k = Math.random() * 1e9 | 0, i = order(k)[0], n = 0, p = null, playing = false, want = false, vol = volume, fails = 0, from = 0, seekAt = 0, stuck = false; const crowd = new Map(), now = () => performance.now();
+  const tell = () => state({ playing, want, song: i }), set = () => p?.setVolume(Math.round(vol * 100)), pos = () => playing ? p.getCurrentTime?.() || 0 : 0, at = b => b.p + (now() - b.t) / 1000;
+  const lead = () => { let b = null; for (const c of crowd.values()) if (c.on && now() - c.t < 15000 && (!b || c.n > b.n || c.n === b.n && (c.i > b.i || c.i === b.i && at(c) > at(b)))) b = c; return b; };
+  const start = (s = 0) => { stuck = false; playing = false; from = s; tell(); if (!p) return load(); p.loadVideoById({ videoId: SONGS[i][0], startSeconds: s }); };
+  const top = () => Math.max(n, 0, ...[...crowd.values()].map(c => c.n)), change = j => { n = top() + 1; i = j; want = true; start(); };
+  const next = () => { const o = order(k), j = o.indexOf(i) + 1; if (j < o.length) return change(o[j]); k = k + 1; const q = order(k); change(q[0] === i ? q[1] : q[0]); };
+  const join = b => { i = b.i; n = b.n; k = b.k; want = true; seekAt = now(); start(at(b)); };
+  function sync() { // 새 곡이면 따라가고, 같은 곡인데 뒤처졌으면 앞선 사람에게 맞춥니다
+    const b = lead(); if (!want || !b) return; if (b.n > n || b.n === n && b.i > i) return join(b); if (b.n === n && b.i === i && playing && !stuck && at(b) - pos() > 3 && now() - seekAt > 10000) { seekAt = now(); p.seekTo(at(b), true); }
+  }
+  setInterval(() => { if (playing && !n && !lead() && pos() > 5) n = 1; sync(); }, 2000); // 먼저 듣고 있는 사람이 없을 때만 내 노래가 파크의 노래가 됩니다
   function load() {
-    if (load.done) return; load.done = true; const old = self.onYouTubeIframeAPIReady; self.onYouTubeIframeAPIReady = () => { old?.(); const d = document.createElement('div'); holder.replaceChildren(d); const q = new YT.Player(d, { width: 200, height: 200, videoId: SONGS[i][0], playerVars: { playsinline: 1, rel: 0, origin: location.origin }, events: {
-      onReady() { p = q; set(); if (want) p.playVideo(); tell(); },
-      onStateChange({ data: s }) { if (s === 1) { fails = 0; set(); playing = want = true; tell(); } else if (s === 2) { playing = want = false; tell(); } else if (s === 0) { playing = false; song(next()); } },
-      onError() { bad.add(i); if (++fails < 6 && want) song(next()); else { playing = want = false; tell(); } }, // 재생할 수 없는 곡은 건너뜁니다
+    if (load.done) return; load.done = true; const old = self.onYouTubeIframeAPIReady; self.onYouTubeIframeAPIReady = () => { old?.(); const d = document.createElement('div'); holder.replaceChildren(d); const first = i, q = new YT.Player(d, { width: 200, height: 200, videoId: SONGS[i][0], playerVars: { playsinline: 1, rel: 0, origin: location.origin }, events: {
+      onReady() { p = q; set(); if (want) { if (first !== i || from) start(from); else p.playVideo(); } tell(); },
+      onStateChange({ data: s }) { if (s === 1) { fails = 0; set(); playing = want = true; tell(); } else if (s === 2) { playing = want = false; tell(); } else if (s === 0 && want) { playing = false; next(); } },
+      onError() { playing = false; const b = lead(); if (b && b.n === n && b.i === i) stuck = true; else if (++fails < 6 && want) return next(); else want = false; tell(); }, // 나만 못 트는 곡이면 다음 곡을 기다리고, 아니면 건너뜁니다
     } }); };
     const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; s.async = true; s.onerror = () => { load.done = false; want = false; tell(); }; document.head.append(s);
   }
-  function on() { want = true; load(); p?.playVideo(); tell(); } // 껐다 켜면 멈춘 곡을 멈춘 곳부터 이어서 틉니다
+  function on() { const b = lead(); if (b) return join(b); want = true; load(); if (p) p.getVideoData?.().video_id === SONGS[i][0] || !p.getVideoData ? p.playVideo() : start(); tell(); } // 듣는 사람이 있으면 같이 듣고, 혼자면 멈춘 곳부터 이어서 틉니다
   function off() { want = playing = false; p?.pauseVideo(); tell(); }
-  function song(k) { i = k; queue = queue.filter(q => q !== k); want = true; tell(); if (!p) return load(); p.loadVideoById(SONGS[k][0]); }
-  return { load, on, off, song, next: () => song(next()), volume(v) { vol = v; set(); }, get playing() { return playing; }, get want() { return want; } };
+  return { load, on, off, song: change, next, volume(v) { vol = v; set(); }, get playing() { return playing; }, get want() { return want; }, get stuck() { return stuck; },
+    air: { toJSON: () => ({ on: playing && n > 0 ? 1 : 0, i, n, k, p: +pos().toFixed(1) }) }, // 상태를 보내는 순간의 재생 위치가 담깁니다
+    hear(id, b) { if (!b || !Number.isInteger(b.i) || !SONGS[b.i] || !Number.isInteger(b.n) || b.n < 0 || b.n > 1e6 || !Number.isInteger(b.k) || !Number.isFinite(b.p) || b.p < 0 || b.p > 36000) return; crowd.set(id, { i: b.i, n: b.n, k: b.k, p: b.p, on: !!b.on, t: now() }); sync(); }, gone(id) { crowd.delete(id); } };
 }

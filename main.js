@@ -7,6 +7,8 @@ import { makeSky, okEnv, TIMES, WEATHERS } from './sky.js';
 import { makeSocial, crownIcon, svg } from './social.js';
 import { makeBot, BOT } from './bot.js';
 import * as snd from './sound.js';
+import { makePets } from './pets.js';
+import { pixel } from './pixel.js';
 import { makeBgm, SONGS } from './bgm.js';
 import { makePow, POW_LOCK } from './pow.js';
 
@@ -80,9 +82,10 @@ function camera(dt, now) {
   const far = mode === 'furn' ? 1 : zone === 'in' ? THREE.MathUtils.smoothstep(C.dist, 11, 22) : 0;
   if (zone === 'in') t.lerp(new THREE.Vector3(0, .5, 0), far); else if (mode === 'furn') t.copy(F.at);
   C.at.lerp(t, now ? 1 : 1 - Math.exp(-dt * 12));
-  let d = C.dist; const dir = new THREE.Vector3(Math.sin(C.yaw) * Math.cos(C.pitch), Math.sin(C.pitch), Math.cos(C.yaw) * Math.cos(C.pitch));
+  let d = C.dist; const low = Math.max(-.07, C.pitch), dir = new THREE.Vector3(Math.sin(C.yaw) * Math.cos(low), // 그보다 아래로는 땅에 막히므로, 카메라는 그 자리에서 고개만 들어 하늘을 봅니다
+    Math.sin(low), Math.cos(C.yaw) * Math.cos(low));
   if (zone === 'out') for (let s = .5; s < d; s += .25) { const x = C.at.x + dir.x * s, y = C.at.y + dir.y * s, z = C.at.z + dir.z * s; if (Math.abs(x) < HOUSE.x + .5 && z < HOUSE.z1 + .35 && z > HOUSE.z0 - .3 && y < 5.6 - Math.abs(z + 7.05) * .9) { d = Math.max(.9, s - .3); break; } }
-  cam.position.copy(C.at).addScaledVector(dir, d); cam.position.y = Math.max(.2, cam.position.y); cam.lookAt(C.at);
+  cam.position.copy(C.at).addScaledVector(dir, d); cam.position.y = Math.max(.2, cam.position.y); cam.lookAt(C.at); if (C.pitch < low) cam.rotateX(low - C.pitch);
   const lift = mode === 'ward' ? .2 : mode === 'furn' ? .15 : mode === 'start' ? .06 : 0; C.lift += (lift - C.lift) * (now ? 1 : slow);
   if (C.lift > .001) cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * C.lift, innerWidth, innerHeight); else if (cam.view) cam.clearViewOffset();
   cam.updateMatrixWorld();
@@ -107,7 +110,7 @@ gl.addEventListener('pointermove', e => {
   const p = ptr.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY;
   if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); zoom(pinch / Math.max(d, 1)); pinch = d; return; }
   if (drag) { aim(e); if (ray.ray.intersectPlane(ground, hit3)) { const it = drag.it, [w, h] = half(it.id, it.r), B = zone === 'in' ? [ROOM, ROOM] : [YARD.x, YARD.z1]; it.x = Math.round(clamp(hit3.x + drag.dx, -B[0] + w, B[0] - w) * 20) / 20; it.z = Math.round(clamp(hit3.z + drag.dz, -B[1] + h, B[1] - h) * 20) / 20; place(it, zone); const ok = fits(it, zone); if (ok) drag.ok = [it.x, it.z]; ringColor(ok); } return; }
-  C.tYaw -= dx * .0075; C.tPitch = clamp(C.tPitch + dy * .005, .03, 1.35);
+  C.tYaw -= dx * .0075; C.tPitch = clamp(C.tPitch + dy * .005, zone === 'out' && mode === 'play' ? -1.4 : .03, 1.35);
 });
 const dropItem = () => { const { it, ok } = drag; drag = null; [it.x, it.z] = ok; settle(zone); ringColor(true); saveIt(it); };
 for (const n of ['pointerup', 'pointercancel']) gl.addEventListener(n, e => { const p = tap.get(e.pointerId); tap.delete(e.pointerId); if (e.pointerId === J.id) jend(); ptr.delete(e.pointerId); if (drag) dropItem(); if (n === 'pointerup' && p && mode === 'play' && e.timeStamp - p[2] < 500 && Math.hypot(e.clientX - p[0], e.clientY - p[1]) < 10) pick(e.clientX, e.clientY); });
@@ -125,8 +128,8 @@ addEventListener('keydown', e => { if (e.target.matches('input') || social.open(
 function pick(x, y) {
   let best = null, near = 1e9;
   for (const a of [me, ...others.values()]) { if (!a.obj.visible) continue; v3.copy(a.pos); v3.y += .8; const D = cam.position.distanceTo(v3); v3.project(cam); if (v3.z > 1) continue; const s = innerHeight / (2 * Math.tan(cam.fov * Math.PI / 360) * D), X = (v3.x + 1) / 2 * innerWidth, Y = (1 - v3.y) / 2 * innerHeight; if (Math.abs(x - X) < Math.max(24, s * .34) && Math.abs(y - Y) < Math.max(34, s * .86) && D - (a === me ? 0 : .6) < near) { near = D - (a === me ? 0 : .6); best = a; } }
-  if (best) return social.who(best);
-  aim({ clientX: x, clientY: y }); let o = ray.intersectObjects(layers[zone].children, true).find(h => h.object.visible)?.object; while (o && !o.userData.it) o = o.parent; let it = o?.userData.it, d = 38;
+  const pt = petAt(x, y, near + .3); if (pt >= 0) { love(pt); return net.send({ pt: [++S.id, pt] }); }
+  aim({ clientX: x, clientY: y }); const hit = ray.intersectObjects(layers[zone].children, true).find(h => h.object.visible); let o = hit?.object; while (o && !o.userData.it) o = o.parent; let it = o?.userData.it, d = 38; const tap = it && /mailbox|sign/.test(it.id); if (best && !(tap && hit.distance < near)) return social.who(best); // 앞에 선 표지판과 우체통이 뒤에 있는 캐릭터보다 먼저입니다
   if (!it || !/mailbox|sign/.test(it.id)) for (const q of items[zone]) if (/mailbox|sign/.test(q.id)) { v3.set(q.x, q.y + (q.id === 'sign' ? .5 : .85), q.z).project(cam); const k = Math.hypot((v3.x + 1) / 2 * innerWidth - x, (1 - v3.y) / 2 * innerHeight - y); if (v3.z < 1 && k < d) { d = k; it = q; } }
   if (it?.id === 'mailbox') social.openBook(); else if (it?.id === 'sign') note(it); // 우체통은 방명록, 표지판은 적힌 글
 }
@@ -178,7 +181,14 @@ let onLog = false; log.addEventListener('pointerdown', () => { onLog = true; });
 const closeChat = () => { hud.classList.remove('chat'); log.hidden = true; };
 msg.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== msg && !onLog) closeChat(); }, 120));
 $('chat').querySelector('button').addEventListener('pointerdown', e => e.preventDefault()); // 전송해도 키보드가 닫히지 않게
-$('chat').addEventListener('submit', e => { e.preventDefault(); const t = clean(msg.value, 60); if (t && !social.say(t)) return; msg.value = ''; if (!t) return; bubble(me, t); line(me.name, t); net.say(t); });
+// 채팅에 '다시등장'이라고 치면 처음 입장한 자리로 돌아갑니다
+const born = new THREE.Vector3(); function again() { if (busy || mode !== 'play') return; if (me.pow) return toast('헤롱헤롱이 끝나면 다시 해주세요'); busy = true; jend(); me.speed = 0; me.act = null; $('iris').classList.add('on'); setTimeout(() => { if (zone !== 'out') setZone('out'); me.pos.copy(born); collide(me.pos); me.h = 0; camSet(0, .26, 6.2, true); camera(0, true); net.pos(); $('iris').classList.remove('on'); snd.play('enter', .8); setTimeout(() => { busy = false; act(me, 'spin'); net.act('spin'); }, 250); }, 320); }
+// ---------- 고양이와 강아지: 누르면 하트 말풍선이 뜨고, 다른 사람에게도 보입니다 ----------
+const pets = makePets(scene, collide);
+function love(i) { const p = pets.list[i]; if (!p) return; pets.love(i); p.tag?.remove(); clearTimeout(p.off); const t = p.tag = el('div', 'tag'), h = el('div', 'top'), b = el('div', 'bub glass heart'); b.append(pixel('h')); h.append(b); t.append(h); $('tags').append(t); p.off = setTimeout(() => { b.classList.add('bye'); setTimeout(() => { t.remove(); if (p.tag === t) p.tag = null; }, 800); }, 2600); }
+function petTags() { for (const p of pets.list) if (p.tag) { v3.copy(p.pos); v3.y += .62; v3.project(cam); const ok = p.g.visible && v3.z < 1; p.tag.style.display = ok ? '' : 'none'; if (ok) p.tag.style.transform = `translate(${((v3.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - v3.y) / 2 * innerHeight).toFixed(1)}px)`; } }
+function petAt(x, y, near) { let b = -1, m = 1e9; pets.list.forEach((p, i) => { if (!p.g.visible) return; v3.copy(p.pos); v3.y += .28; const D = cam.position.distanceTo(v3); v3.project(cam); if (v3.z > 1 || D > near) return; const s = innerHeight / (2 * Math.tan(cam.fov * Math.PI / 360) * D), k = Math.hypot((v3.x + 1) / 2 * innerWidth - x, (1 - v3.y) / 2 * innerHeight - y); if (k < Math.max(26, s * .36) && k < m) { m = k; b = i; } }); return b; }
+$('chat').addEventListener('submit', e => { e.preventDefault(); const t = clean(msg.value, 60); if (/^\/?다시\s*등장!*$/.test(t)) { msg.value = ''; msg.blur(); return again(); } if (t && !social.say(t)) return; msg.value = ''; if (!t) return; bubble(me, t); line(me.name, t); net.say(t); });
 function closePops() { $('emos').hidden = $('acts').hidden = true; $('bemo').classList.remove('on'); $('bact').classList.remove('on'); if (!log.hidden && document.activeElement !== msg) closeChat(); }
 const popup = (b, p) => $(b).addEventListener('click', () => { const h = $(p).hidden; msg.blur(); closeChat(); closePops(); $(p).hidden = !h; $(b).classList.toggle('on', h); });
 popup('bemo', 'emos'); popup('bact', 'acts');
@@ -342,7 +352,7 @@ async function sheet(file) { // 크기를 맞추고, 투명하지 않은 그림�
   if (clear < 20) { const seen = new Uint8Array(W * H), q = []; const p = i => { if (!seen[i] && Math.min(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]) > 240) { seen[i] = 1; q.push(i); } }; for (let x = 0; x < W; x++) { p(x); p((H - 1) * W + x); } for (let y = 0; y < H; y++) { p(y * W); p(y * W + W - 1); } while (q.length) { const i = q.pop(), x = i % W; d[i * 4 + 3] = 0; if (x) p(i - 1); if (x < W - 1) p(i + 1); if (i >= W) p(i - W); if (i < W * (H - 1)) p(i + W); } g.putImageData(D, 0, 0); }
   return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(), 'image/png'));
 }
-$('bwar').onclick = () => { closePops(); jset(0, 0); mode = 'ward'; me.speed = 0; F.back = [C.tYaw, C.tPitch, C.tDist]; me.h = C.yaw; me.act = null; camSet(C.yaw, .1, innerWidth < innerHeight ? 4.1 : 3.6); F.was = JSON.stringify([look.w, wear]); hud.hidden = true; $('ward').hidden = false; wardrobe(); };
+$('bwar').onclick = () => { closePops(); jset(0, 0); mode = 'ward'; me.speed = 0; F.back = [C.tYaw, Math.max(.1, C.tPitch), C.tDist]; me.h = C.yaw; me.act = null; camSet(C.yaw, .1, innerWidth < innerHeight ? 4.1 : 3.6); F.was = JSON.stringify([look.w, wear]); hud.hidden = true; $('ward').hidden = false; wardrobe(); };
 $('wdone').onclick = () => { mode = 'play'; $('ward').hidden = true; hud.hidden = false; camSet(C.tYaw, F.back[1], F.back[2]); if (JSON.stringify([look.w, wear]) !== F.was) setTimeout(() => { act(me, 'spin'); net.act('spin'); }, 350); }; // 갈아입었으면 빙글
 
 // ---------- 함께 접속 (이 페이지를 함께 연 사람들) ----------
@@ -358,14 +368,15 @@ let enteredAt = 0, bot = null; const real = () => [...others.values()].filter(a 
 // 연결 상태: wait 연결 중, on 연결됨, off 이 사람은 연결할 수 없음 (공개 링크나 로그아웃 상태)
 // 뿅망치: 맞는 동안과 헤롱거리는 동안은 못 움직이고, 끝나고 3초 동안은 다시 맞지 않습니다
 const heard = a => a === me ? 1 : a.zone === zone ? Math.max(0, 1 - a.pos.distanceTo(me.pos) / 9) * .7 : 0; // 멀리 있는 소리는 작게
-const pow = makePow(scene, cam, a => snd.play('pow', a === me ? 1 : heard(a))), whoIs = id => id === social.my() ? me : others.get(id);
+const pow = makePow(scene, cam, (a, n) => snd.play('pow', a === me ? 1 : heard(a), n)), whoIs = id => id === social.my() ? me : others.get(id);
 function bonk(from, id) { const a = whoIs(id); if (!a || a === from || a.pow || a.zone && a !== me && a.zone !== (from === me ? zone : from.zone) || performance.now() < (a.safe || 0)) return false; a.safe = performance.now() + POW_LOCK * 1000 + 3000; from.h = Math.atan2(a.pos.x - from.pos.x, a.pos.z - from.pos.z); if (a === me) { jend(); me.speed = 0; } pow.hit(a); return true; }
 let link = 'wait', dropT; const setLink = s => { if (link === s) return; link = s; where(); if (s === 'off' && enteredAt) toast(WHY.off); };
 const WHY = { wait: '친구들과 연결하는 중이에요', on: '연결됐어요. 친구가 초대받은 이메일로 로그인하고 들어오면 보여요', off: '지금은 혼자 놀기예요. 친구와 만나려면 둘 다 Claude에 로그인하고, 초대 메일로 들어와야 해요', ...self.puppyWeb?.why };
 function peer(p) {
-  const s = p.presence || {}; if (p.sameTab) return; social.heard(p.peer, s); const n = clean(s.n, 8); let a = others.get(p.peer); if (!n) return;
+  const s = p.presence || {}; if (p.sameTab) return; social.heard(p.peer, s); if (p.peer !== BOT) bgm.hear(p.peer, s.bg); const n = clean(s.n, 8); let a = others.get(p.peer); if (!n) return;
   if (!a) { a = new Avatar(true); a.obj.visible = false; a.seen = { ms: 0, ac: 0, em: 0, hm: num(s.hm?.[0]) }; for (const [i] of Array.isArray(s.ms) ? s.ms : []) a.seen.ms = Math.max(a.seen.ms, num(i)); a.seen.ac = num(s.ac?.[0]); a.seen.em = num(s.em?.[0]); a.first = true; a.peer = p.peer; a.bot = p.peer === BOT; a.crown = !!p.owner; naming(a, n); scene.add(a.obj); others.set(p.peer, a); if (enteredAt) { if (performance.now() - enteredAt > 3500) { announce(`${n}님이 입장했습니다`); snd.play('enter', .6); } else line('', `${n}님이 함께 있어요`); } where(); }
-  if (a.name !== n || a.crown !== !!p.owner) { a.crown = !!p.owner; naming(a, n); } a.since = num(s.t0); a.rec = s.rec;
+  if (a.name !== n || a.crown !== !!p.owner) { a.crown = !!p.owner; naming(a, n); } a.since = num(s.t0); a.rec = s.rec; a.mo = clean(s.mo, 20); a.md = String(s.md || '');
+  if (num(s.pt?.[0]) > (a.seen.pt ?? 1e9)) love(s.pt[1]); a.seen.pt = num(s.pt?.[0]);
   const k = JSON.stringify(s.k ?? {}); if (k !== a.k) { a.k = k; a.look(okLook(s.k)); }
   a.zone = s.z === 'in' ? 'in' : 'out'; if (Array.isArray(s.p)) { const B = a.zone === 'in' ? ROOM : 12; a.to = [clamp(num(s.p[0]), -B, B), clamp(num(s.p[1]), -B, B), num(s.p[2]), clamp(num(s.p[3]), 0, 4)]; if (a.first) { a.pos.set(a.to[0], 0, a.to[1]); a.h = a.to[2]; a.first = false; } }
   for (const m of Array.isArray(s.ms) ? s.ms.slice(-3) : []) { const i = num(m?.[0]), t = clean(m?.[1], 60); if (i > a.seen.ms && t) { a.seen.ms = i; if (enteredAt) { bubble(a, t); line(a.name, t); } } }
@@ -373,7 +384,7 @@ function peer(p) {
   if (num(s.hm?.[0]) > a.seen.hm) { a.seen.hm = s.hm[0]; if (enteredAt) { const t = whoIs(s.hm[1]); if (bonk(a, s.hm[1])) line('', `${a.name}님이 ${t.name}님을 뿅망치로 때렸습니다`); } }
   if (num(s.em?.[0]) > a.seen.em) { a.seen.em = s.em[0]; if (Object.hasOwn(FACES, s.em[1])) emote(a, s.em[1]); }
 }
-function gone(p) { const a = others.get(p.peer); if (!a) return; social.gone(p.peer); a.pow = null; others.delete(p.peer); scene.remove(a.obj); a.dispose(); a.tag?.remove(); if (enteredAt) line('', `${a.name}님이 나갔습니다`); where(); }
+function gone(p) { const a = others.get(p.peer); if (!a) return; social.gone(p.peer); bgm.gone(p.peer); a.pow = null; others.delete(p.peer); scene.remove(a.obj); a.dispose(); a.tag?.remove(); if (enteredAt) line('', `${a.name}님이 나갔습니다`); where(); }
 async function connect() {
   const c = self.claude; if (!c?.use) return setLink('off');
   c.use('user').then(async u => { editable = u ? await u.canEdit().catch(() => false) : false; uid = u ? await u.id().catch(() => null) : null; mineLook(); });
@@ -381,7 +392,7 @@ async function connect() {
   c.use('room').then(r => { room = r; if (!r) return setLink('off'); r.onConnection(on => { clearTimeout(dropT); if (on) setLink('on'); else if (link === 'on') dropT = setTimeout(() => setLink('wait'), 2500); }, () => setLink('off')); r.onPeers(ch => { ch.joined.forEach(peer); ch.updated.forEach(peer); ch.left.forEach(gone); }, () => { for (const k of [...others.keys()]) gone({ peer: k }); }); if (S.n) join(); });
 }
 async function mineLook() { if (!db || !uid || localStorage.getItem('puppy.look')) return; const s = await db.doc(`data/users/${uid}/look`).get().catch(() => null); if (s?.exists && !S.n) { const v = s.data(); look = okLook(v.look); dress(); drawFaces(); if (!$('nick').value) $('nick').value = clean(v.name, 8); } }
-const join = () => net.send({ n: S.n, k: { ...look }, z: zone, p: [me.pos.x, me.pos.z, 0, 0], ms: S.ms, t0: Date.now(), rec: social.rec() });
+const join = () => net.send({ n: S.n, k: { ...look }, z: zone, p: [me.pos.x, me.pos.z, 0, 0], ms: S.ms, t0: Date.now(), rec: social.rec(), mo: clean(store.get('mo', ''), 20), md: social.mood() });
 function where() { const w = $('where'), n = real().length + 1; w.dataset.s = link; w.textContent = link === 'on' ? n + '명' : link === 'off' ? '혼자' : '연결 중'; w.setAttribute('aria-label', `이 서버에 ${n}명 접속 중`); if (!$('people').hidden) people(true); }
 // 인원을 누르면 접속 중인 닉네임이 나옵니다
 const people = v => { const L = $('people'); L.hidden = !v; $('where').setAttribute('aria-expanded', v); if (!v) return; const row = (a, mine) => { const p = el('p'); if (a.crown) p.append(crownIcon()); p.append(a.name); if (mine) p.append(el('small', '', '나')); return p; }; L.replaceChildren(row(me, true), ...real().sort((a, b) => b.crown - a.crown).map(a => row(a))); if (link !== 'on') L.append(el('p', 'why', WHY[link])); };
@@ -406,7 +417,7 @@ const bgm = makeBgm({ holder: $('spot'), volume: store.get('mvol', .35), state: 
 SONGS.forEach(([, n, a], i) => { const b = el('button', 'pill'); b.append(n, el('small', '', a)); b.onclick = () => { store.set('bgm', 1); bgm.song(i); check(); }; $('songs').append(b); });
 const panel = v => { sp.classList.toggle('open', v); sp.inert = !v; document.body.dataset.snd = v ? 1 : 0; if (v) { closePops(); social.closeWho(); bgm.load(); } }; panel(false); $('sndx').onclick = () => panel(false);
 let holdS = 0, held = false, tryT = 0; const stopS = () => clearTimeout(holdS), quiet = () => { clearTimeout(tryT); bgm.off(); store.set('bgm', 0); };
-const check = () => { clearTimeout(tryT); tryT = setTimeout(() => { if (bgm.want && !bgm.playing) toast('작은 화면의 재생 버튼을 눌러주세요'); }, 6000); };
+const check = () => { clearTimeout(tryT); tryT = setTimeout(() => { if (bgm.want && !bgm.playing && !bgm.stuck) toast('작은 화면의 재생 버튼을 눌러주세요'); }, 6000); };
 bs.addEventListener('pointerdown', e => { if (e.button) return; held = false; stopS(); holdS = setTimeout(() => { held = true; navigator.vibrate?.(12); panel(true); }, 450); }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) bs.addEventListener(n, stopS);
 bs.addEventListener('contextmenu', e => { e.preventDefault(); stopS(); panel(true); held = true; });
 bs.onclick = () => { if (held) { held = false; return; } if (bgm.playing || bgm.want) return quiet(); store.set('bgm', 1); bgm.on(); check(); };
@@ -420,26 +431,27 @@ if (/iP(hone|ad|od)/.test(navigator.userAgent) || navigator.platform === 'MacInt
 
 // ---------- 시작 ----------
 let me;
-const social = makeSocial({ $, el, toast, clean, store, net, others, shot, me: () => me, zoneOf: a => a === me ? zone : a.zone, gender: a => (a === me ? look.g : a.L?.g) === 'm' ? '남자' : '여자', where: () => link, closePops, announce, line, tag: tagOf, hint: t => { t ||= '메시지 보내기'; if (msg.placeholder !== t) msg.placeholder = t; }, openLog: () => { log.hidden = false; log.scrollTop = log.scrollHeight; }, over: (w, l) => { snd.play('win', w === me ? 1 : Math.max(.25, heard(w))); if (l === me) { jend(); me.speed = 0; } l.safe = 0; pow.hit(l); const d = el('div', 'bub glass winb', 'WIN!'); pop(w, d, 4000); if (w === me) { jend(); me.speed = 0; } act(w, 'stomp'); setTimeout(() => w.obj.parent && act(w, 'stomp'), 2350); }, bonk: a => { if (!bonk(me, a.peer)) return toast(a.pow ? '이미 헤롱헤롱해요' : '조금 뒤에 다시 때릴 수 있어요'); net.send({ hm: [++S.id, a.peer] }); line('', `${a.name}님을 뿅망치로 때렸습니다`); } });
+const social = makeSocial({ $, el, toast, clean, store, net, others, shot, me: () => me, zoneOf: a => a === me ? zone : a.zone, gender: a => (a === me ? look.g : a.L?.g) === 'm' ? '남자' : '여자', where: () => link, closePops, announce, line, tag: tagOf, hint: t => { t ||= '메시지 보내기'; if (msg.placeholder !== t) msg.placeholder = t; }, openLog: () => { log.hidden = false; log.scrollTop = log.scrollHeight; }, over: (w, l) => { snd.play('win', w === me ? 1 : Math.max(.25, heard(w))); if (l === me) { jend(); me.speed = 0; } l.safe = 0; pow.hit(l); const d = el('div', 'bub glass winb', 'WIN!'); pop(w, d, 4000); if (w === me) { jend(); me.speed = 0; } act(w, 'stomp'); setTimeout(() => w.obj.parent && act(w, 'stomp'), 2350); }, wardrobe: () => $('bwar').click(), bonk: a => { if (!bonk(me, a.peer)) return toast(a.pow ? '이미 헤롱헤롱해요' : '조금 뒤에 다시 때릴 수 있어요'); net.send({ hm: [++S.id, a.peer] }); line('', `${a.name}님을 뿅망치로 때렸습니다`); } });
 // 1 닉네임, 2 성별, 3 입장
-const step = n => { $('nameform').hidden = n !== 1; $('sexform').hidden = n !== 2; if (n === 2) { for (const g of ['f', 'm']) { const b = $('sex' + g); setIcon('basic', b.querySelector('canvas'), g); b.setAttribute('aria-pressed', look.g === g); } } };
+social.moods($('moods')); const step = n => { $('nameform').hidden = n !== 1; $('sexform').hidden = n !== 2; if (n === 2) { for (const g of ['f', 'm']) { const b = $('sex' + g); setIcon('basic', b.querySelector('canvas'), g); b.setAttribute('aria-pressed', look.g === g); } } };
 for (const g of ['f', 'm']) $('sex' + g).onclick = () => { look = okLook({ ...look, g }); store.set('look', look); dress(); drawFaces(); step(2); };
 $('sexback').onclick = () => step(1);
 $('nameform').addEventListener('submit', e => { e.preventDefault(); const n = clean($('nick').value, 8); if (!n) { $('nick').focus(); $('nick').placeholder = '닉네임을 입력해주세요'; return; } $('nick').blur(); step(2); });
 $('sexform').addEventListener('submit', e => {
   e.preventDefault(); const n = clean($('nick').value, 8); if (!n || busy) return;
   $('nick').blur(); scrollTo(0, 0); store.set('nick', n); S.n = n; me.since = Date.now(); naming(me, n); busy = true; $('iris').classList.add('on');
-  setTimeout(() => { $('start').hidden = true; hud.hidden = false; mode = 'play'; me.pos.set(-1.1 + Math.random() * 1.45, 0, -2.9 + Math.random() * .6); collide(me.pos); me.h = 0; camSet(0, .26, 6.2, true); C.dist = 10; camera(0); $('iris').classList.remove('on'); enteredAt = performance.now(); busy = false; join(); where(); announce(`${n}님이 퍼피월드에 입장했습니다`); snd.play('enter'); wet(); if (store.get('bgm', 1)) { bgm.on(); check(); } setTimeout(() => { act(me, 'bow'); net.act('bow'); }, 900); if (!store.get('tip', 0)) { store.set('tip', 1); setTimeout(() => toast(matchMedia('(pointer: coarse)').matches ? '화면 왼쪽 아래를 누른 채 끌면 걸어요' : '방향키나 WASD로 걷고, Shift를 누르면 뛰어요'), 1800); } if (link === 'off') toast(WHY.off); for (const a of others.values()) line('', `${a.name}님이 함께 있어요`); }, 320);
+  setTimeout(() => { $('start').hidden = true; hud.hidden = false; mode = 'play'; me.pos.set(-1.1 + Math.random() * 1.45, 0, -2.9 + Math.random() * .6); collide(me.pos); born.copy(me.pos); me.h = 0; camSet(0, .26, 6.2, true); C.dist = 10; camera(0); $('iris').classList.remove('on'); enteredAt = performance.now(); busy = false; join(); where(); announce(`${n}님이 퍼피월드에 입장했습니다`); snd.play('enter'); wet(); if (store.get('bgm', 1)) { bgm.on(); check(); } setTimeout(() => { act(me, 'bow'); net.act('bow'); }, 900); if (!store.get('tip', 0)) { store.set('tip', 1); setTimeout(() => toast(matchMedia('(pointer: coarse)').matches ? '화면 왼쪽 아래를 누른 채 끌면 걸어요' : '방향키나 WASD로 걷고, Shift를 누르면 뛰어요'), 1800); } S.P.bg = bgm.air; if (link === 'off') toast(WHY.off); for (const a of others.values()) line('', `${a.name}님이 함께 있어요`); }, 320);
 });
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 let last = 0, netT = 0, key = '';
 function frame(t) {
   requestAnimationFrame(frame); const dt = Math.min(.05, (t - last) / 1000 || .016); last = t; if (mode === 'load') return;
   if (mode === 'start') me.h = Math.sin(t / 2600) * .35; else move(dt);
   camera(dt);
   for (const a of others.values()) { a.obj.visible = a.zone === zone && mode !== 'furn' && !!a.to; if (!a.to) continue; const dx = a.to[0] - a.pos.x, dz = a.to[1] - a.pos.z, D = Math.hypot(dx, dz); if (D > 5 || a.zone !== a.lz) { a.pos.x = a.to[0]; a.pos.z = a.to[1]; a.lz = a.zone; } else { const q = 1 - Math.exp(-dt * 8); a.pos.x += dx * q; a.pos.z += dz * q; } a.speed = D > .06 ? Math.max(a.to[3], .8) : 0; if (a.speed) a.h = angLerp(a.h, a.to[2], 1 - Math.exp(-dt * 10)); a.update(dt, cam.position); }
-  pow.tick(dt); me.update(dt, cam.position); for (const a of [me, ...others.values()]) if (a.steps !== a.stepped) { a.stepped = a.steps; if (mode === 'play') snd.play(zone === 'in' ? 'wood' : env.w === 'snow' ? 'snow' : 'grass', (a.speed > 2.5 ? 1 : .75) * heard(a)); }
+  pets.tick(dt, zone === 'out' && mode !== 'furn', cam.position); pow.tick(dt); me.update(dt, cam.position); for (const a of [me, ...others.values()]) if (a.steps !== a.stepped) { a.stepped = a.steps; if (mode === 'play') snd.play(zone === 'in' ? 'wood' : env.w === 'snow' ? 'snow' : 'grass', (a.speed > 2.5 ? 1 : .75) * heard(a)); }
   clock.value = t / 1000; sky.tick(C.at, renderer.domElement.height, cam.position); zones[zone].userData.tick(t / 1000, cam.position); zones.out.userData.clouds.rotation.y = t / 90000;
-  renderer.render(scene, cam); tags(); notes();
+  const sh = calm ? 0 : pow.shake(a => heard(a)); if (sh) { v3.copy(cam.position); cam.position.x += sh * Math.sin(t * .11); cam.position.y += sh * Math.cos(t * .14); renderer.render(scene, cam); cam.position.copy(v3); } else renderer.render(scene, cam); tags(); notes(); petTags();
   if (S.n && t - netT > 100) { netT = t; const k = zone + me.pos.x.toFixed(2) + me.pos.z.toFixed(2) + me.speed.toFixed(1); if (k !== key) { key = k; net.pos(); } }
 }
 (async () => {

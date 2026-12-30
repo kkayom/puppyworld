@@ -40,13 +40,15 @@ export const clock = { value: 0 };
 export const air = { tint: { value: new THREE.Vector3(1, 1, 1) }, fogC: { value: new THREE.Vector3(1, 1, 1) }, fogR: { value: new THREE.Vector2(34, 75) } };
 export const AIR = `uniform vec3 tint,fogC;uniform vec2 fogR;vec3 airy(vec3 c){return mix(c*tint,fogC,smoothstep(fogR.x,fogR.y,1./gl_FragCoord.w));}\n`;
 export const wind = { value: 1 }; // 집 안에서는 바람이 없어 화분이 흔들리지 않습니다
-PAINT.bloom = PAINT.paint; const SWAY = { leaf: ['smoothstep(.25,2.2,position.y)', 1], bloom: ['smoothstep(.02,.42,position.y)', 2.1] };
-const mats = {}, WARP = { roof: 1.15, brick: .95, leaf: 1.1 };
+// 벚꽃: 다섯 장 꽃잎이 겹겹이 뭉친 그림
+PAINT.sakura = (g, w) => { base(g, w, 92); for (let i = 0; i < 250; i++) { const x = rnd() * w, y = rnd() * w, l = i / 250, v = 118 + l * 125 | 0, a = rnd() * 6.28, r = 9 + rnd() * 5; for (const ox of [0, w, -w]) for (const oy of [0, w, -w]) { if (x + ox < -20 || x + ox > w + 20 || y + oy < -20 || y + oy > w + 20) continue; g.save(); g.translate(x + ox, y + oy); g.rotate(a); for (let k = 0; k < 5; k++) { g.rotate(1.2566); g.fillStyle = `rgb(${v},${v},${v})`; g.strokeStyle = 'rgba(70,20,40,.22)'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(-r * .62, -r * .4, -r * .5, -r * 1.05, -r * .12, -r); g.lineTo(0, -r * .84); g.lineTo(r * .12, -r); g.bezierCurveTo(r * .5, -r * 1.05, r * .62, -r * .4, 0, 0); g.fill(); g.stroke(); } g.fillStyle = 'rgba(90,30,55,.55)'; g.beginPath(); g.arc(0, 0, 1.9, 0, 7); g.fill(); g.restore(); } } };
+PAINT.bloom = PAINT.paint; const SWAY = { sakura: ['smoothstep(.25,2.2,position.y)', 1],  leaf: ['smoothstep(.25,2.2,position.y)', 1], bloom: ['smoothstep(.02,.42,position.y)', 2.1] };
+const mats = {}, WARP = { sakura: .8, roof: 1.15, brick: .95, leaf: 1.1 };
 export function mat(kind, map) {
   const key = kind + (map ? map.uuid : ''); if (mats[key]) return mats[key];
   let t = map; if (!t) { const c = document.createElement('canvas'); c.width = c.height = 256; PAINT[kind](c.getContext('2d'), 256); t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; }
   const m = new THREE.MeshLambertMaterial({ vertexColors: !map });
-  const S = { leaf: .1, gloss: .5, paint: .2, wood: .22, cloth: .06, brick: .08, roof: .22 }[kind] ?? .15;
+  const S = { sakura: .06, leaf: .1, gloss: .5, paint: .2, wood: .22, cloth: .06, brick: .08, roof: .22 }[kind] ?? .15;
   m.onBeforeCompile = s => {
     s.uniforms.pt = { value: t }; s.uniforms.clk = clock; s.uniforms.wind = wind;
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
@@ -54,7 +56,7 @@ attribute vec4 af;attribute vec2 buv;varying vec4 vAf;varying vec2 vB;varying ve
 vAf=af;vB=buv;${SWAY[kind] ? `vec4 q0=modelMatrix*vec4(position,1.);float sw=wind*${SWAY[kind][0]}*${SWAY[kind][1].toFixed(1)};transformed.x+=sin(clk*1.5+q0.x*.8+position.y*1.6)*.035*sw;transformed.z+=cos(clk*1.2+q0.z*.9+position.y)*.025*sw;` : ''}vW=(modelMatrix*vec4(transformed,1.)).xyz;`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 uniform sampler2D pt;varying vec4 vAf;varying vec2 vB;varying vec3 vW;`).replace('#include <color_fragment>', `#include <color_fragment>
-vec3 tx=texture2D(pt,vB).rgb;${map ? 'diffuseColor.rgb*=tx;' : 'tx=mix(vec3(' + ({ leaf: .5, roof: .52, brick: .54 }[kind] ?? .53) + '),tx,' + ({ leaf: .3, roof: .5, brick: .42, wood: .42 }[kind] ?? .4) + ');diffuseColor.rgb*=pow(tx*2.,vec3(1.6));'}
+vec3 tx=texture2D(pt,vB).rgb;${map ? 'diffuseColor.rgb*=tx;' : 'tx=mix(vec3(' + ({ sakura: .5, leaf: .5, roof: .52, brick: .54 }[kind] ?? .53) + '),tx,' + ({ sakura: .36, leaf: .3, roof: .5, brick: .42, wood: .42 }[kind] ?? .4) + ');diffuseColor.rgb*=pow(tx*2.,vec3(1.6));'}
 float hl=0.;
 if(vAf.z>0.){vec4 A=abs(vAf);float up=step(0.,vAf.w);vec2 p=(floor(A.xy*${TX}.)+.5)/${TX}.;vec2 e=min(p,A.zw-p);float m=min(A.z,A.w),k=min(1.,m*7.);
  float dn=smoothstep(.0,min(.34,A.w*.55),p.y);dn=mix(1.,dn,up);diffuseColor.rgb*=mix(vec3(.86,.77,.77),vec3(1.05),dn*k+1.-k);
@@ -102,7 +104,7 @@ export class Build {
     if (rx || ry || rz) { const M = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)); g.applyMatrix4(M); const s = g.attributes.sm; s.applyMatrix4(M); }
     g.translate(x, y, z);
     const c = new THREE.Color(isTex ? '#b08a68' : color), a = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { let k = 1; if (kind === 'leaf') k = .72 + .36 * Math.min(1, Math.max(0, Nn.getY(i) * .5 + .6)); a[i * 3] = c.r * k; a[i * 3 + 1] = c.g * k; a[i * 3 + 2] = c.b * (kind === 'leaf' ? k * k + .05 : 1); }
+    for (let i = 0; i < n; i++) { let k = 1; if (kind === 'sakura') k = .84 + .18 * Math.min(1, Math.max(0, Nn.getY(i) * .5 + .6)); if (kind === 'leaf') k = .72 + .36 * Math.min(1, Math.max(0, Nn.getY(i) * .5 + .6)); a[i * 3] = c.r * k; a[i * 3 + 1] = c.g * k; a[i * 3 + 2] = c.b * (kind === 'leaf' ? k * k + .05 : 1); }
     g.setAttribute('color', new THREE.BufferAttribute(a, 3));
     if (isTex) this.tex.push([g, color]); else (this.parts[kind] ||= []).push(g);
     return this;
@@ -118,7 +120,7 @@ export class Build {
     const g = new THREE.IcosahedronGeometry(r, 3), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const X = p.getX(i), Y = p.getY(i), Z = p.getZ(i), k = 1 + .075 * Math.sin(X * 7 / r + x * 3) * Math.sin(Y * 6 / r) + .06 * Math.sin(Z * 8 / r + z); p.setXYZ(i, X * k, Y * k * sy, Z * k); } const q = this.kind; this.kind = 'leaf'; this.put(g, c, x, y, z); this.kind = q; return this; }
   done() {
     const o = new THREE.Group(), all = [], lf = [], bl = [];
-    for (const [k, l] of Object.entries(this.parts)) { const g = mergeGeometries(l); o.add(new THREE.Mesh(g, mat(k))); (k === 'leaf' ? lf : k === 'bloom' ? bl : all).push(g); }
+    for (const [k, l] of Object.entries(this.parts)) { const g = mergeGeometries(l); o.add(new THREE.Mesh(g, mat(k))); (k === 'leaf' || k === 'sakura' ? lf : k === 'bloom' ? bl : all).push(g); }
     for (const [g, t] of this.tex) { o.add(new THREE.Mesh(g, mat('cloth', t))); all.push(g); }
     o.traverse(m => { if (m.isMesh) m.castShadow = m.receiveShadow = true; });
     if (this.ink) for (const [l, i] of [[all, 0], [lf, 1], [bl, 2]]) for (const g of l) { const m = new THREE.Mesh(g, INK[i]); m.userData.ink = true; o.add(m); }
@@ -138,6 +140,17 @@ const bloom = (b, c, x, z, h, a, s = 1, y0 = 0) => {
   for (let i = 0; i < 5; i++) { const g = new THREE.SphereGeometry(.05 * s, 8, 6); g.scale(1.05, .34, .74); g.translate(.056 * s, 0, 0); g.rotateZ(.28); g.rotateY(i * 1.2566 + a); g.applyMatrix4(m); b.put(g, c, x, y0 + h, z); }
   const e = new THREE.SphereGeometry(.03 * s, 8, 6); e.scale(1, .7, 1); e.translate(0, .016 * s, 0); e.applyMatrix4(m); b.put(e, c === '#ffd34e' ? '#e8893a' : '#ffcf45', x, y0 + h, z).as(null);
 };
+// 벚나무: 구불구불한 줄기가 갈라지고, 꽃구름 사이로 가지가 비치고, 둘레에 꽃송이와 떨어진 꽃잎이 있습니다
+const sakura = (b, c) => {
+  let q = 11; const f = () => (q = q * 16807 % 2147483647) / 2147483647, V = (x, y, z) => new THREE.Vector3(x, y, z), limb = (p, r0, r1, n = 14) => { const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p), n, r0, 8), P = g.attributes.position, cv = new THREE.CatmullRomCurve3(p); for (let i = 0; i <= n; i++) { const o = cv.getPointAt(i / n), k = 1 + (r1 / r0 - 1) * i / n; for (let j = 0; j <= 8; j++) { const a = i * 9 + j; P.setXYZ(a, o.x + (P.getX(a) - o.x) * k, o.y + (P.getY(a) - o.y) * k, o.z + (P.getZ(a) - o.z) * k); } } g.computeVertexNormals(); b.as('wood').put(g, '#7a5148').as(null); };
+  limb([V(.02, -.05, 0), V(-.05, .4, .03), V(.06, .85, 0), V(0, 1.25, .02)], .19, .12); for (const a of [.4, 2.4, 4.4]) limb([V(0, .14, 0), V(Math.sin(a) * .2, .05, Math.cos(a) * .2), V(Math.sin(a) * .34, -.04, Math.cos(a) * .34)], .09, .03, 6);
+  const tips = [[1.02, 1.95, .1], [-1.05, 1.85, .15], [.35, 2.15, -.85], [-.35, 2.05, .85], [.02, 2.75, 0]]; for (const [x, y, z] of tips) limb([V(0, 1.12, 0), V(x * .3, 1.12 + (y - 1.1) * .45, z * .3), V(x * .72, y - .22, z * .72), V(x, y, z)], .085, .03);
+  const deep = '#f58fb0', pale = '#ffd3df', puffs = [...tips.map(([x, y, z], i) => [x, y + .06, z, i === 4 ? .62 : .52]), [.55, 2.42, .38, .5], [-.55, 2.4, -.32, .52], [.62, 2.3, -.42, .42], [-.6, 2.28, .5, .44], [1.25, 1.62, .28, .3], [-1.3, 1.52, .3, .3], [.12, 2.02, .98, .34], [.2, 2.35, .1, .5]];
+  puffs.forEach(([x, y, z, r], n) => { const g = new THREE.IcosahedronGeometry(r, 3), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const X = p.getX(i), Y = p.getY(i), Z = p.getZ(i), k = 1 + .09 * Math.sin(X * 11 / r + n) * Math.sin(Y * 10 / r + n * 2) + .06 * Math.sin(Z * 13 / r + n); p.setXYZ(i, X * k, Y * k * .78, Z * k); } { const N = g.attributes.normal, w = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { w.set(p.getX(i), p.getY(i) / .6, p.getZ(i)).normalize(); N.setXYZ(i, w.x, w.y, w.z); } } b.as('sakura').put(g, [c, '#fbb6c8', pale, deep][n % 4 === 3 && n > 5 ? 3 : n % 3], x, y, z);
+    for (let i = 0; i < 7; i++) { const a = f() * 6.283, u = f() * 1.5 - .55, m = Math.sqrt(1 - Math.min(.98, u * u)), d = new THREE.Vector3(Math.sin(a) * m, u, Math.cos(a) * m).normalize(), Q = new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d)), s = .85 + f() * .5, col = f() < .55 ? '#fff4f7' : '#ffc2d3'; const o = [x + d.x * r * 1.01, y + d.y * r * .8, z + d.z * r * 1.01];
+      for (let k = 0; k < 5; k++) { const t = new THREE.SphereGeometry(.05 * s, 6, 4); t.scale(1.05, .3, .74); t.translate(.055 * s, .012, 0); t.rotateZ(.3); t.rotateY(k * 1.2566 + a); t.applyMatrix4(Q); b.put(t, col, ...o); } const e = new THREE.SphereGeometry(.022 * s, 6, 4); e.translate(0, .022 * s, 0); e.applyMatrix4(Q); b.put(e, '#ea5f88', ...o); } b.as(null); });
+  for (let i = 0; i < 26; i++) { const a = f() * 6.283, r = .35 + f() * 1.15, g = new THREE.SphereGeometry(.05, 6, 3); g.scale(1.1, .12, .7); b.put(g, i % 3 ? '#ffc4d4' : '#ffeaf0', Math.sin(a) * r, .022, Math.cos(a) * r, 0, f() * 6, 0); }
+};
 const tulipBud = (b, c, x, y, z, r) => { b.as('bloom'); for (let i = 0; i < 4; i++) { const g = new THREE.SphereGeometry(r, 8, 6); g.scale(.72, 1.35, .42); g.translate(0, 0, r * .42); g.rotateX(.12); g.rotateY(i * 1.5708); b.put(g, c, x, y, z); } b.as(null); };
 
 // top: 위에 소품을 올릴 수 있는 높이, small: 다른 가구 위에 올라가는 소품, flat: 밟고 지나가는 것
@@ -149,6 +162,13 @@ export const ITEMS = {
     b.box(2, 1.05, .72, c, 0, 0, 0, .02).box(2.04, .2, .76, '#fbdcae', 0, 1.05, 0, .02); for (const i of [-1.5, -.5, .5, 1.5]) b.box(.47, .95, .02, c, i * .49, .05, .365, .008).box(.025, .2, .03, '#a5633a', i * .49 + (Math.abs(i) > 1 ? -1 : 1) * Math.sign(i) * -.15, .45, .385); } },
   drawer: { n: '서랍장', cat: '침실', w: .9, d: .55, h: .85, top: .85, c: [W, '#cf8a55', '#f2b9c0', '#9cc3bd'], b(c, b) { b.box(.9, .8, .55, c, 0, .05, 0, .03); for (let i = 0; i < 3; i++) b.box(.8, .21, .03, c, 0, .12 + i * .24, .275, .01).box(.2, .03, .03, '#a5633a', 0, .22 + i * .24, .3); } },
   vanity: { n: '화장대', cat: '침실', w: 1.1, d: .5, h: 1.5, top: .72, c: [PINK, W, '#c9b4e2'], b(c, b) { b.box(1.1, .1, .5, c, 0, .62, 0, .03).box(.34, .5, .44, c, .35, .12, 0, .03).box(.2, .03, .03, WOOD, .35, .36, .23); for (const x of [-.48, .48]) for (const z of [-.18, .18]) b.cyl(.025, .02, .64, W, x, 0, z, 8); const g = new THREE.CylinderGeometry(.36, .36, .05, 28); b.put(g, c, 0, 1.13, -.2, Math.PI / 2); b.put(new THREE.CylinderGeometry(.31, .31, .06, 28), '#cfeaf2', 0, 1.13, -.195, Math.PI / 2); } },
+  stove: { n: '가스레인지', cat: '주방', w: 1, d: .68, h: 1.25, c: [W, PINK, '#a9cfc6', '#f2c14e'], b(c, b) {
+    b.box(.92, .08, .58, '#5b4440', 0, 0, 0, .01).box(1, .8, .66, c, 0, .07, 0, .045).box(1.03, .05, .69, '#fffaf0', 0, .86, 0, .02).box(.9, .02, .5, '#5a4b52', 0, .905, .03, .01).box(1, .22, .06, c, 0, .9, -.31, .03).box(.5, .06, .03, '#fffaf0', 0, 1.0, -.275, .012);
+    b.box(.98, .13, .03, '#fffaf0', 0, .72, .325, .015); for (const x of [-.36, -.21, .21, .36]) b.put(new THREE.CylinderGeometry(.038, .042, .05, 16), '#ef7f93', x, .785, .355, Math.PI / 2).box(.012, .035, .012, '#ffffff', x, .785, .378); b.put(new THREE.CylinderGeometry(.03, .03, .03, 16), '#ffe08a', 0, .785, .35, Math.PI / 2);
+    b.box(.82, .5, .035, c, 0, .16, .325, .025).box(.58, .27, .02, '#5a3f42', 0, .22, .343, .02).as('gloss').box(.52, .21, .012, '#f7a65c', 0, .25, .352, .01).as(null).box(.36, .02, .014, '#ffd9a0', -.02, .33, .356).box(.62, .035, .035, '#8d6a60', 0, .575, .375, .015); for (const x of [-.28, .28]) b.box(.03, .03, .05, '#8d6a60', x, .578, .345);
+    for (const x of [-.25, .25]) for (const z of [-.1, .17]) { b.cyl(.085, .095, .02, '#8f7f88', x, .92, z, 18).cyl(.045, .05, .03, '#ffd27a', x, .925, z, 14); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + .785; b.box(.09, .016, .016, '#3a2d33', x + Math.sin(a) * .07, .955, z + Math.cos(a) * .07, 0, a + Math.PI / 2); } }
+    b.cyl(.125, .115, .13, '#ef7f93', -.25, .97, .14, 22).cyl(.13, .13, .018, '#fff3da', -.25, 1.1, .14, 22).ball(.022, '#ef7f93', -.25, 1.13, .14); for (const s of [-1, 1]) b.box(.05, .022, .05, '#fff3da', -.25 + s * .145, 1.045, .14, .008);
+    b.ball(.12, '#8fc7c0', .25, 1.055, -.08, .86, 18).cyl(.055, .06, .02, '#fff3da', .25, 1.15, -.08, 16).ball(.018, '#8d6a60', .25, 1.18, -.08).put(new THREE.CylinderGeometry(.013, .024, .12, 10), '#8fc7c0', .38, 1.09, -.08, 0, 0, -.85).put(new THREE.TorusGeometry(.095, .011, 8, 18, Math.PI), '#8d6a60', .25, 1.13, -.08); } },
   moon: { n: '달 조명', cat: '소품', w: .34, d: .34, h: .5, small: 1, glow: 1, c: ['#fff09a', '#ffd3df', '#cfe8ff'], b(c, b) { b.cyl(.13, .15, .12, WOOD, 0, 0, 0, 14); b.glow = c; } },
   sofa: { n: '크림 소파', cat: '거실', w: 2.4, d: 1, h: .85, c: ['#fff7e8', '#f4b8a4', '#a9c8c0', '#d9c6ea'], b(c, b) {
     b.box(2.3, .3, .95, c, 0, .12, 0, .08).box(2.3, .55, .3, c, 0, .35, -.34, .13).box(.26, .5, .95, c, -1.05, .14, .02, .12).box(.26, .5, .95, c, 1.05, .14, .02, .12);
@@ -182,7 +202,7 @@ export const ITEMS = {
   tulip: { n: '튤립 화병', cat: '소품', w: .24, d: .24, h: .5, small: 1, c: ['#ff8fa3', '#ffc93e', '#c6a2e4'], b(c, b) { b.cyl(.07, .1, .2, '#a9d6da', 0, 0, 0, 14); for (let i = 0; i < 5; i++) { const a = i * 1.257, X = Math.sin(a), Z = Math.cos(a), g = new THREE.SphereGeometry(.05, 7, 5); b.as('bloom').put(new THREE.CylinderGeometry(.009, .009, .28, 5), '#4f9a48', X * .05, .3, Z * .05, Z * .3, 0, -X * .3); g.scale(.42, 2.3, .2); g.translate(0, .1, 0); g.rotateX(.62); g.rotateY(a + .6); b.put(g, i % 2 ? '#7cc45f' : '#5fae50', 0, .19, 0).as(null); tulipBud(b, c, X * .1, .46, Z * .1, .046); } } },
   doll: { n: '젤리 인형', cat: '소품', w: .4, d: .4, h: .4, small: 1, c: ['#ffb3c7', '#a8e0c8', '#b9c8ff', '#ffe08a'], b(c, b) { jelly(b, c, 0, .75); } },
   // ---- 마당 ----
-  tree: { n: '동글 나무', cat: '나무', out: 1, w: .7, d: .7, h: 2.8, c: ['#7cc46a', '#f7a9bd', '#f4b04a'], b(c, b) { b.cyl(.13, .2, 1.2, '#9a6440', 0, 0, 0, 10).blob(.85, c, 0, 1.85, 0).blob(.55, c, .55, 1.6, .2).blob(.5, c, -.5, 1.65, -.15).blob(.5, c, .05, 2.45, .1); } },
+  tree: { n: '동글 나무', cat: '나무', out: 1, w: .7, d: .7, h: 2.8, c: ['#7cc46a', '#f7a9bd', '#f4b04a'], b(c, b) { if (c === '#f7a9bd') return sakura(b, c); b.cyl(.13, .2, 1.2, '#9a6440', 0, 0, 0, 10).blob(.85, c, 0, 1.85, 0).blob(.55, c, .55, 1.6, .2).blob(.5, c, -.5, 1.65, -.15).blob(.5, c, .05, 2.45, .1); } },
   pine: { n: '뾰족 나무', cat: '나무', out: 1, w: .6, d: .6, h: 2.8, c: ['#4f9a72', '#8cbf7a', '#eef7f4'], b(c, b) { b.cyl(.1, .14, .5, '#9a6440', 0, 0, 0, 8).as('leaf').cyl(.02, .85, 1, c, 0, .4, 0, 14).cyl(.02, .68, .9, c, 0, 1, 0, 14).cyl(.02, .48, .8, c, 0, 1.6, 0, 14).as(null); } },
   bush: { n: '덤불', cat: '나무', out: 1, w: 1, d: .7, h: .7, c: ['#6db860', '#f39ab0', '#a9cf6a'], b(c, b) { b.blob(.38, c, 0, .32, 0).blob(.3, c, .34, .24, .05).blob(.3, c, -.34, .25, 0); } },
   flowers: { n: '꽃밭', cat: '나무', out: 1, w: 1.2, d: .8, h: .05, flat: 1, c: ['#ff8fa3', '#ffd34e', '#ffffff', '#b99cf0'], b(c, b) { for (let i = 0; i < 15; i++) { const x = ((i * 37) % 100 / 100 - .5) * 1.08, z = ((i * 61) % 100 / 100 - .5) * .68; bloom(b, i % 4 ? c : c === '#ffffff' ? '#ffc4d4' : '#fff3f6', x, z, .2 + (i % 3) * .055, i * 2.4, 1.12); } } },

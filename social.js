@@ -33,10 +33,10 @@ export function makeSocial(X) {
   const roleOf = a => a.bot ? botRole : rs?.list().find(e => e.to === (a === X.me() ? myUid : a.uid) && e.x !== NONE)?.x.slice(0, 10) || '';
   const personOf = uid => uid === myUid ? X.me() : [...others.values()].find(a => a.uid === uid), given = (by, to, x) => `${by}님이 ${to}님에게 “${x}” 역할을 부여했습니다`;
   function editRole(a) {
-    if (!a.bot && !a.uid) return toast('친구가 새로고침하면 역할을 줄 수 있어요'); const b = el('div', 'box'), h = el('h2'), f = el('form', 'mo'), i = el('input'), was = roleOf(a); h.append(nameEl(a), '님의 역할'); i.maxLength = 10; i.value = was; i.placeholder = '역할을 적어주세요 (10자)'; i.autocomplete = 'off'; i.enterKeyHint = 'done'; i.setAttribute('aria-label', '역할'); f.append(i, el('button', '', '주기'));
+    if (!a.bot && !a.uid) return toast('친구가 새로고침하면 역할을 줄 수 있어요'); const b = el('div', 'box'), h = el('h2'), f = el('form', 'mo'), i = el('input'), was = roleOf(a); h.append(nameEl(a), '님의 역할'); i.maxLength = 10; i.value = was; i.placeholder = '역할을 적어주세요 (10자)'; i.autocomplete = 'off'; i.enterKeyHint = 'done'; i.setAttribute('aria-label', '역할'); f.id = 'rolef'; f.append(i); const give = btn('go', '역할주기', () => f.requestSubmit());
     const put = async x => { shut(); if (a.bot) { botRole = x; if (x) X.announce(given(X.me().name, a.name, x)); return; } const id = a.uid.slice(0, 12), old = rs.list().find(e => e.id === id), n = X.me().name; const ok = old ? await rs.edit(id, { x: x || NONE, n }) : await rs.add(n, x, { id, to: a.uid }); if (!ok) toast('지금은 연결이 끊겨서, 다시 연결되면 전해져요'); };
     f.onsubmit = e => { e.preventDefault(); const v = clean(i.value, 10); if (!v || v === NONE) return toast('역할을 적어주세요'); if (v === was) return shut(); put(v); };
-    b.append(h, f, was ? btns(btn('', '역할 없애기', () => { put(''); toast('역할을 없앴어요'); }), btn('', '닫기', shut)) : btns(btn('', '닫기', shut))); show(b, shut); i.focus();
+    b.append(h, f, btns(btn('', '닫기', shut), give)); if (was) b.append(btn('drop', '역할 없애기', () => { put(''); toast('역할을 없앴어요'); })); show(b, shut); i.focus();
   }
   function rolesChanged() { // 방금 바뀐 것만 시스템 메시지로 알립니다
     for (const e of rs.list()) { const was = heardRole.get(e.id), at = stampOf(e); if (was === at) continue; heardRole.set(e.id, at); const a = personOf(e.to); if (e.x === NONE || !a || !X.me()?.since || Math.abs(Date.now() - at) > 12e4) continue; (e.to === myUid ? t => X.line('', t) : X.announce)(given(clean(e.n, 8), a.name, clean(e.x, 10))); }

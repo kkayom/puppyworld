@@ -49,11 +49,13 @@ async function open() {
     peersCb?.({ joined: old ? [] : [wrap(o)], updated: old ? [wrap(o)] : [], left: [] });
     if (!old) queue();
   }
-  async function hearLayout(u) {
-    const m = await unseal(u); if (owner || !(m.t > layT) || await idOf(m.pub) !== id) return;
+  // 서버장이 없어도 꾸민 모습이 남도록, 다녀간 기기마다 서명된 배치 사본을 두고 서버에서 사라졌으면 다시 올립니다
+  const hadHome = new Set(), copy = owner ? null : ls.get('puppy.home.' + id);
+  async function hearLayout(u, c) {
+    if (c) hadHome.add(c); const m = u.json ? u : await unseal(u); if (owner || !(m.t > layT) || await idOf(m.pub) !== id) return;
     const pub = await crypto.subtle.importKey('raw', un64(m.pub), EC, false, ['verify']);
     if (!await crypto.subtle.verify(SG, pub, un64(m.sig), te.encode(m.t + m.json)) || !(m.t > layT)) return;
-    layT = m.t; layNow = m.json; layCb?.(shot(m.json));
+    layT = m.t; layNow = m.json; layCb?.(shot(m.json)); ls.set('puppy.home.' + id, { t: m.t, json: m.json, pub: m.pub, sig: m.sig });
   }
   const shot = json => ({ exists: true, metadata: {}, data: () => ({ json }) });
   async function sendLayout(json, one) {
@@ -93,14 +95,15 @@ async function open() {
   { const old = ls.get('puppy.book.' + id); if (old && !ls.get('puppy.gb.' + id)) ls.set('puppy.gb.' + id, old); } // 예전 이름으로 저장된 사본 옮기기
   const num = v => Number.isFinite(v) && Math.abs(v) < 20, shelves = [await makeShelf('gb', 200, s => s === undefined, p => p === undefined || typeof p === 'string' && PIC.test(p)), await makeShelf('sg', 40, s => Array.isArray(s) && s.length === 4 && (s[0] === 'in' || s[0] === 'out') && num(s[1]) && num(s[2]) && [0, 1, 2, 3].includes(s[3])), await makeShelf('rl', 10, s => s === undefined, undefined, true)]; // rl은 역할: 서버장이 서명한 것만 받습니다
   for (const c of clients) {
-    c.on('connect', () => { for (const h of shelves) h.open(c); c.subscribe([topic, topic + '/home', ...shelves.map(h => topic + '/' + h.seg + '/+')], () => { if (ready) post(); }); const v = ls.get('puppy.layout'); if (owner && v) sendLayout(JSON.stringify(v), c); connCb?.(true); });
+    c.on('connect', () => { if (!owner) { hadHome.delete(c); setTimeout(async () => { const h = ls.get('puppy.home.' + id); if (h && c.connected && !hadHome.has(c)) c.publish(topic + '/home', await seal(h), { qos: 1, retain: true }); }, 6000); } for (const h of shelves) h.open(c); c.subscribe([topic, topic + '/home', ...shelves.map(h => topic + '/' + h.seg + '/+')], () => { if (ready) post(); }); const v = ls.get('puppy.layout'); if (owner && v) sendLayout(JSON.stringify(v), c); connCb?.(true); });
     c.on('close', () => connCb?.(up())); c.on('error', () => {});
-    c.on('message', (t, u) => { (t === topic ? hear(new Uint8Array(u)) : t.endsWith('/home') ? hearLayout(new Uint8Array(u)) : unseal(new Uint8Array(u)).then(m => shelves.find(h => t.startsWith(topic + '/' + h.seg + '/'))?.hear(c, t, m))).catch(() => {}); });
+    c.on('message', (t, u) => { (t === topic ? hear(new Uint8Array(u)) : t.endsWith('/home') ? hearLayout(new Uint8Array(u), c) : unseal(new Uint8Array(u)).then(m => shelves.find(h => t.startsWith(topic + '/' + h.seg + '/'))?.hear(c, t, m))).catch(() => {}); });
   }
   setInterval(() => { const now = Date.now(); if (ready && now - lastSent > 3500) post(); for (const o of [...peers.values()]) if (now - o.at > 14000) drop(o.i); }, 1500);
   addEventListener('pagehide', () => { if (ready) post({ bye: 1 }); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { for (const c of clients) if (!c.connected) c.reconnect(); if (ready) post(); } });
 
+  if (copy?.json) hearLayout(copy).catch(() => {});
   const link = location.origin + location.pathname + '#' + id;
   return {
     owner, link, my, book: shelves[0], signs: shelves[1], roles: shelves[2], uid: own.id,

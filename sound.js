@@ -6,13 +6,16 @@ export function build(ctx) { // 소리를 낼 준비. 시험할 때는 OfflineAu
   ac = ctx; out = ac.createGain(); out.gain.value = vol * vol * 1.6; const c = ac.createDynamicsCompressor(); c.threshold.value = -12; c.ratio.value = 5; out.connect(c).connect(ac.destination);
   noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = R() * 2 - 1;
 }
+// 아이폰은 다른 소리(유튜브)가 시작되면 효과음을 끊습니다. 끊긴 것을 알아채면 다시 켜고, 유튜브를 듣는 동안은 함께 섞이는 소리로 바꿉니다
+let mixed = false; const wake = () => { if (ac && !document.hidden && ac.state !== 'running' && ac.state !== 'closed') ac.resume().catch(() => {}); };
+export function mix(v) { v = !!v; if (v) for (const t of [200, 1000, 2500]) setTimeout(wake, t); if (v === mixed) return; mixed = v; try { if (navigator.audioSession) navigator.audioSession.type = v ? 'ambient' : 'auto'; } catch {} setTimeout(wake, 50); }
 export function unlock() { // 브라우저는 화면을 한 번 누른 뒤에만 소리를 허락합니다
-  const C = self.AudioContext || self.webkitAudioContext; if (!C) return; if (!ac) build(new C()); if (ac.state !== 'running') ac.resume().catch(() => {});
+  const C = self.AudioContext || self.webkitAudioContext; if (!C) return; if (!ac) { build(new C()); ac.onstatechange = () => { if (ac.state !== 'running') setTimeout(wake, 300); }; setInterval(wake, 3000); } if (ac.state !== 'running') ac.resume().catch(() => {});
 }
-for (const n of ['pointerdown', 'keydown']) self.addEventListener?.(n, unlock, true);
+for (const n of ['pointerdown', 'touchend', 'click', 'keydown']) self.addEventListener?.(n, unlock, true);
 self.document?.addEventListener('visibilitychange', () => { if (ac) document.hidden ? ac.suspend() : ac.resume().catch(() => {}); });
 export const context = () => ac;
-const ready = () => ac && ac.state !== 'suspended' && vol > 0;
+const ready = () => ac && ac.state === 'running' && vol > 0;
 function env(t, a, len, g, to = out) { const e = ac.createGain(); e.gain.setValueAtTime(.0001, t); e.gain.exponentialRampToValueAtTime(g, t + a); e.gain.exponentialRampToValueAtTime(.0001, t + len); e.connect(to); return e; }
 function tone(type, f, t, len, g, { to, a = .006, dest } = {}) { const o = ac.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + len * .8); o.connect(env(t, a, len, g, dest)); o.start(t); o.stop(t + len + .02); return o; }
 function hiss(t, len, g, type, f, q = 1, { to, a = .004, dest } = {}) { const s = ac.createBufferSource(), b = ac.createBiquadFilter(); s.buffer = noise; b.type = type; b.frequency.setValueAtTime(f, t); if (to) b.frequency.exponentialRampToValueAtTime(to, t + len); b.Q.value = q; s.connect(b).connect(env(t, a, len, g, dest)); s.start(t, R() * 1.8); s.stop(t + len + .02); }

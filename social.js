@@ -49,9 +49,9 @@ export function makeSocial(X) {
     for (const [k, v] of rows) { const q = el('dd'); q.append(v); d.append(el('dt', '', k), q); } const pv = el('div', 'pv'); pv.append(c); b.append(pv, h);
     // 한마디는 캐릭터 옆 말풍선에 나옵니다. 본인은 말풍선을 누르면 다시 고칩니다
     if (a === X.me()) {
-      const f = el('form', 'mo'), i = el('input'), go = el('button', '', '저장'); i.maxLength = 20; i.placeholder = '한마디를 적어보세요 (20자)'; i.autocomplete = 'off'; i.enterKeyHint = 'done'; i.setAttribute('aria-label', '한마디'); f.append(i, go); b.append(f);
-      const talk = () => { const v = clean(store.get('mo', ''), 20); pv.querySelector('.mb')?.remove(); i.value = v; f.hidden = !!v; if (!v) return; const q = btn('mb', v, () => { f.hidden = false; i.focus(); }); q.setAttribute('aria-label', `한마디 고치기: ${v}`); pv.append(q); };
-      f.onsubmit = e => { e.preventDefault(); const v = clean(i.value, 20); store.set('mo', v); net.send({ mo: v }); i.blur(); talk(); }; talk();
+      const f = el('form', 'mo'), i = el('input'), go = el('button', '', '저장'); i.maxLength = 10; i.placeholder = '한마디를 적어보세요 (10자)'; i.autocomplete = 'off'; i.enterKeyHint = 'done'; i.setAttribute('aria-label', '한마디'); f.append(i, go); b.append(f);
+      const talk = () => { const v = clean(store.get('mo', ''), 10); pv.querySelector('.mb')?.remove(); i.value = v; f.hidden = !!v; if (!v) return; const q = btn('mb', v, () => { f.hidden = false; i.focus(); }); q.setAttribute('aria-label', `한마디 고치기: ${v}`); pv.append(q); };
+      f.onsubmit = e => { e.preventDefault(); const v = clean(i.value, 10); store.set('mo', v); net.send({ mo: v }); i.blur(); talk(); }; talk();
     } else if (a.mo) pv.append(el('div', 'mb', a.mo)); b.append(d);
     b.append(a === X.me() ? btns(btn('', '닫기', shut)) : btns(btn('', '닫기', shut), btn('go', '미니게임', () => pickGame(a)))); show(b, shut);
   }

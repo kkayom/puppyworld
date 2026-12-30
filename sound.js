@@ -42,9 +42,9 @@ export function play(k, g = 1, n) { if (ready() && g > .03) FX[k](now() + .01, g
 export const test = (k, t = .05) => FX[k](t, 1);
 
 // 빗소리: 들릴 듯 말 듯 톡.. 토톡.. 톡. 음정이 들리지 않게 잡음을 짧게 끊어 만듭니다
-export function drops(t, n, dest = rainBus || out) { let at = t; for (; n--; at += .075 + R() * .07) { const f = 650 + R() * 650, g = .1 + R() * .13; hiss(at, .035 + R() * .02, g, 'bandpass', f, 1.6, { to: f * .7, a: .003, dest }); hiss(at, .012, g * .22, 'bandpass', 2600 + R() * 900, .8, { a: .002, dest }); } }
+export function drops(t, n, dest = rainBus || out) { let at = t; for (; n--; at += .075 + R() * .07) { const f = 650 + R() * 650, g = .26 + R() * .26; hiss(at, .035 + R() * .02, g, 'bandpass', f, 1.6, { to: f * .7, a: .003, dest }); hiss(at, .012, g * .22, 'bandpass', 2600 + R() * 900, .8, { a: .002, dest }); } }
 export function rain(level, inside) { // level 0이면 끕니다. 집 안에서는 창밖 소리처럼 작고 둔하게
-  rainOn = level; if (!ac) return; if (!rainBus) { rainBus = ac.createGain(); rainBus.gain.value = 0; const f = rainBus.f = ac.createBiquadFilter(); f.type = 'lowpass'; rainBus.connect(f).connect(out); const s = ac.createBufferSource(), b = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noise; s.loop = true; b.type = 'lowpass'; b.frequency.value = 1500; b.Q.value = .2; g.gain.value = .006; s.connect(b).connect(g).connect(rainBus); s.start(); }
+  rainOn = level; if (!ac) return; if (!rainBus) { rainBus = ac.createGain(); rainBus.gain.value = 0; const f = rainBus.f = ac.createBiquadFilter(); f.type = 'lowpass'; rainBus.connect(f).connect(out); const s = ac.createBufferSource(), b = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noise; s.loop = true; b.type = 'lowpass'; b.frequency.value = 1500; b.Q.value = .2; g.gain.value = .024; s.connect(b).connect(g).connect(rainBus); s.start(); }
   rainBus.gain.setTargetAtTime(level * (inside ? .6 : 1), now(), .5); rainBus.f.frequency.setTargetAtTime(inside ? 900 : 9000, now(), .3);
 }
 setInterval(() => { if (rainOn && rainBus && ready()) { const t = now(); if (rainT < t - 1) rainT = t; while (rainT < t + .3) { drops(rainT, R() < .14 ? 2 : 1); rainT += .45 + R() * 1.7; } } }, 120);

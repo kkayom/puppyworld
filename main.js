@@ -386,7 +386,7 @@ function peer(p) {
   if (!a) { a = new Avatar(true); a.obj.visible = false; a.seen = { ms: 0, ac: 0, em: 0, hm: num(s.hm?.[0]) }; for (const [i] of Array.isArray(s.ms) ? s.ms : []) a.seen.ms = Math.max(a.seen.ms, num(i)); a.seen.ac = num(s.ac?.[0]); a.seen.em = num(s.em?.[0]); a.first = true; a.peer = p.peer; a.bot = p.peer === BOT; a.crown = !!p.owner; naming(a, n); scene.add(a.obj); others.set(p.peer, a); if (enteredAt) { if (performance.now() - enteredAt > 3500) { announce(`${n}님이 입장했습니다`); snd.play('enter', .6); } else line('', `${n}님이 함께 있어요`); } where(); }
   if (a.name !== n || a.crown !== !!p.owner) { a.crown = !!p.owner; naming(a, n); } if (Array.isArray(s.lt) && Number.isInteger(s.lt[0]) && s.lt[0] < 1e6 && (s.lt[0] > lamp.n || s.lt[0] === lamp.n && !s.lt[1] && lamp.on)) { setLamp(s.lt[0], !!s.lt[1]); if (S.n) net.send({ lt: [lamp.n, lamp.on ? 1 : 0] }); }
   if (Array.isArray(s.mn)) { let ch = false; for (const q of s.mn.slice(0, 12)) { const [k, n, on] = Array.isArray(q) ? q : []; if (typeof k === 'string' && k.length < 16 && Number.isInteger(n) && n < 1e6 && n > (moons.get(k)?.[0] || 0)) { moons.set(k, [n, on ? 1 : 0]); ch = true; } } if (ch) { moonsUp(); moonSend(); } }
-  a.since = num(s.t0); a.rec = s.rec; a.mo = clean(s.mo, 20);
+  a.since = num(s.t0); a.rec = s.rec; a.mo = clean(s.mo, 10);
   if (num(s.pt?.[0]) > (a.seen.pt ?? 1e9)) love(s.pt[1]); a.seen.pt = num(s.pt?.[0]);
   const k = JSON.stringify(s.k ?? {}); if (k !== a.k) { a.k = k; a.look(okLook(s.k)); }
   a.zone = s.z === 'in' ? 'in' : 'out'; if (Array.isArray(s.p)) { const B = a.zone === 'in' ? ROOM : 12; a.to = [clamp(num(s.p[0]), -B, B), clamp(num(s.p[1]), -B, B), num(s.p[2]), clamp(num(s.p[3]), 0, 4)]; if (a.first) { a.pos.set(a.to[0], 0, a.to[1]); a.h = a.to[2]; a.first = false; } }
@@ -403,7 +403,7 @@ async function connect() {
   c.use('room').then(r => { room = r; if (!r) return setLink('off'); r.onConnection(on => { clearTimeout(dropT); if (on) setLink('on'); else if (link === 'on') dropT = setTimeout(() => setLink('wait'), 2500); }, () => setLink('off')); r.onPeers(ch => { ch.joined.forEach(peer); ch.updated.forEach(peer); ch.left.forEach(gone); }, () => { for (const k of [...others.keys()]) gone({ peer: k }); }); if (S.n) join(); });
 }
 async function mineLook() { if (!db || !uid || localStorage.getItem('puppy.look')) return; const s = await db.doc(`data/users/${uid}/look`).get().catch(() => null); if (s?.exists && !S.n) { const v = s.data(); look = okLook(v.look); dress(); drawFaces(); if (!$('nick').value) $('nick').value = clean(v.name, 8); } }
-const join = () => net.send({ n: S.n, k: { ...look }, z: zone, p: [me.pos.x, me.pos.z, 0, 0], ms: S.ms, t0: Date.now(), rec: social.rec(), mo: clean(store.get('mo', ''), 20), lt: [lamp.n, lamp.on ? 1 : 0] });
+const join = () => net.send({ n: S.n, k: { ...look }, z: zone, p: [me.pos.x, me.pos.z, 0, 0], ms: S.ms, t0: Date.now(), rec: social.rec(), mo: clean(store.get('mo', ''), 10), lt: [lamp.n, lamp.on ? 1 : 0] });
 $('blamp').onclick = () => { setLamp(lamp.n + 1, !lamp.on); snd.play('click'); net.send({ lt: [lamp.n, lamp.on ? 1 : 0] }); };
 function where() { const w = $('where'), n = real().length + 1; w.dataset.s = link; w.textContent = link === 'on' ? n + '명' : link === 'off' ? '혼자' : '연결 중'; w.setAttribute('aria-label', `이 서버에 ${n}명 접속 중`); if (!$('people').hidden) people(true); }
 // 인원을 누르면 접속 중인 닉네임이 나옵니다

@@ -10,6 +10,7 @@ import * as snd from './sound.js';
 import { makePets } from './pets.js';
 import { pixel } from './pixel.js';
 import { makeBgm, SONGS } from './bgm.js';
+import { makeTune } from './tune.js';
 import { makePow, POW_LOCK } from './pow.js';
 
 const LOADING_MS = 7000, BUBBLE_MS = 10000;
@@ -168,7 +169,7 @@ const naming = (a, n) => { a.name = n; const e = tagOf(a).firstChild; e.textCont
 function pop(a, node, ms) { const b = tagOf(a).children[1]; b.append(node); const l = b.querySelectorAll('.bub'); for (let i = 0; i < l.length - 3; i++) l[i].remove(); setTimeout(() => { node.classList.add('bye'); setTimeout(() => node.remove(), 800); }, ms); }
 const bubble = (a, text) => pop(a, el('div', 'bub glass', text), BUBBLE_MS);
 const MARK = { smile: '♪', wink: '♥', wow: '!', sad: 'ㅠㅠ', angry: '#', shy: '♡', sleepy: 'zZ' };
-const emote = (a, n) => { a.face(EXPR.indexOf(n)); if (a.speed < .15) a.h = Math.atan2(cam.position.x - a.pos.x, cam.position.z - a.pos.z); for (const o of tagOf(a).children[1].querySelectorAll('.emo')) o.remove(); pop(a, el('div', 'bub glass emo', MARK[n]), 3200); };
+const emote = (a, n) => { a.face(EXPR.indexOf(n)); if (a.speed < .15) a.h = Math.atan2(cam.position.x - a.pos.x, cam.position.z - a.pos.z); for (const o of tagOf(a).children[1].querySelectorAll('.emo')) o.remove(); pop(a, (() => { const d = el('div', 'bub glass emo', n === 'angry' ? '' : MARK[n]); if (n === 'angry') d.append(pixel('angry', 'vein')); return d; })(), 3200); };
 const v3 = new THREE.Vector3();
 function tags() {
   for (const a of [me, ...others.values()]) {
@@ -360,7 +361,7 @@ async function sheet(file) { // 크기를 맞추고, 투명하지 않은 그림�
   if (clear < 20) { const seen = new Uint8Array(W * H), q = []; const p = i => { if (!seen[i] && Math.min(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]) > 240) { seen[i] = 1; q.push(i); } }; for (let x = 0; x < W; x++) { p(x); p((H - 1) * W + x); } for (let y = 0; y < H; y++) { p(y * W); p(y * W + W - 1); } while (q.length) { const i = q.pop(), x = i % W; d[i * 4 + 3] = 0; if (x) p(i - 1); if (x < W - 1) p(i + 1); if (i >= W) p(i - W); if (i < W * (H - 1)) p(i + W); } g.putImageData(D, 0, 0); }
   return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(), 'image/png'));
 }
-$('bwar').onclick = () => { closePops(); jset(0, 0); mode = 'ward'; me.speed = 0; F.back = [C.tYaw, Math.max(.1, C.tPitch), C.tDist]; me.h = C.yaw; me.act = null; camSet(C.yaw, .1, innerWidth < innerHeight ? 4.1 : 3.6); F.was = JSON.stringify([look.w, wear]); hud.hidden = true; $('ward').hidden = false; wardrobe(); };
+const openWard = () => { closePops(); jset(0, 0); mode = 'ward'; me.speed = 0; F.back = [C.tYaw, Math.max(.1, C.tPitch), C.tDist]; me.h = C.yaw; me.act = null; camSet(C.yaw, .1, innerWidth < innerHeight ? 4.1 : 3.6); F.was = JSON.stringify([look.w, wear]); hud.hidden = true; $('ward').hidden = false; wardrobe(); };
 $('wdone').onclick = () => { mode = 'play'; $('ward').hidden = true; hud.hidden = false; camSet(C.tYaw, F.back[1], F.back[2]); if (JSON.stringify([look.w, wear]) !== F.was) setTimeout(() => { act(me, 'spin'); net.act('spin'); }, 350); }; // 갈아입었으면 빙글
 
 // ---------- 함께 접속 (이 페이지를 함께 연 사람들) ----------
@@ -385,7 +386,7 @@ function peer(p) {
   if (!a) { a = new Avatar(true); a.obj.visible = false; a.seen = { ms: 0, ac: 0, em: 0, hm: num(s.hm?.[0]) }; for (const [i] of Array.isArray(s.ms) ? s.ms : []) a.seen.ms = Math.max(a.seen.ms, num(i)); a.seen.ac = num(s.ac?.[0]); a.seen.em = num(s.em?.[0]); a.first = true; a.peer = p.peer; a.bot = p.peer === BOT; a.crown = !!p.owner; naming(a, n); scene.add(a.obj); others.set(p.peer, a); if (enteredAt) { if (performance.now() - enteredAt > 3500) { announce(`${n}님이 입장했습니다`); snd.play('enter', .6); } else line('', `${n}님이 함께 있어요`); } where(); }
   if (a.name !== n || a.crown !== !!p.owner) { a.crown = !!p.owner; naming(a, n); } if (Array.isArray(s.lt) && Number.isInteger(s.lt[0]) && s.lt[0] < 1e6 && (s.lt[0] > lamp.n || s.lt[0] === lamp.n && !s.lt[1] && lamp.on)) { setLamp(s.lt[0], !!s.lt[1]); if (S.n) net.send({ lt: [lamp.n, lamp.on ? 1 : 0] }); }
   if (Array.isArray(s.mn)) { let ch = false; for (const q of s.mn.slice(0, 12)) { const [k, n, on] = Array.isArray(q) ? q : []; if (typeof k === 'string' && k.length < 16 && Number.isInteger(n) && n < 1e6 && n > (moons.get(k)?.[0] || 0)) { moons.set(k, [n, on ? 1 : 0]); ch = true; } } if (ch) { moonsUp(); moonSend(); } }
-  a.since = num(s.t0); a.rec = s.rec; a.mo = clean(s.mo, 20); a.md = String(s.md || '');
+  a.since = num(s.t0); a.rec = s.rec; a.mo = clean(s.mo, 20);
   if (num(s.pt?.[0]) > (a.seen.pt ?? 1e9)) love(s.pt[1]); a.seen.pt = num(s.pt?.[0]);
   const k = JSON.stringify(s.k ?? {}); if (k !== a.k) { a.k = k; a.look(okLook(s.k)); }
   a.zone = s.z === 'in' ? 'in' : 'out'; if (Array.isArray(s.p)) { const B = a.zone === 'in' ? ROOM : 12; a.to = [clamp(num(s.p[0]), -B, B), clamp(num(s.p[1]), -B, B), num(s.p[2]), clamp(num(s.p[3]), 0, 4)]; if (a.first) { a.pos.set(a.to[0], 0, a.to[1]); a.h = a.to[2]; a.first = false; } }
@@ -402,7 +403,7 @@ async function connect() {
   c.use('room').then(r => { room = r; if (!r) return setLink('off'); r.onConnection(on => { clearTimeout(dropT); if (on) setLink('on'); else if (link === 'on') dropT = setTimeout(() => setLink('wait'), 2500); }, () => setLink('off')); r.onPeers(ch => { ch.joined.forEach(peer); ch.updated.forEach(peer); ch.left.forEach(gone); }, () => { for (const k of [...others.keys()]) gone({ peer: k }); }); if (S.n) join(); });
 }
 async function mineLook() { if (!db || !uid || localStorage.getItem('puppy.look')) return; const s = await db.doc(`data/users/${uid}/look`).get().catch(() => null); if (s?.exists && !S.n) { const v = s.data(); look = okLook(v.look); dress(); drawFaces(); if (!$('nick').value) $('nick').value = clean(v.name, 8); } }
-const join = () => net.send({ n: S.n, k: { ...look }, z: zone, p: [me.pos.x, me.pos.z, 0, 0], ms: S.ms, t0: Date.now(), rec: social.rec(), mo: clean(store.get('mo', ''), 20), md: social.mood(), lt: [lamp.n, lamp.on ? 1 : 0] });
+const join = () => net.send({ n: S.n, k: { ...look }, z: zone, p: [me.pos.x, me.pos.z, 0, 0], ms: S.ms, t0: Date.now(), rec: social.rec(), mo: clean(store.get('mo', ''), 20), lt: [lamp.n, lamp.on ? 1 : 0] });
 $('blamp').onclick = () => { setLamp(lamp.n + 1, !lamp.on); snd.play('click'); net.send({ lt: [lamp.n, lamp.on ? 1 : 0] }); };
 function where() { const w = $('where'), n = real().length + 1; w.dataset.s = link; w.textContent = link === 'on' ? n + '명' : link === 'off' ? '혼자' : '연결 중'; w.setAttribute('aria-label', `이 서버에 ${n}명 접속 중`); if (!$('people').hidden) people(true); }
 // 인원을 누르면 접속 중인 닉네임이 나옵니다
@@ -422,42 +423,49 @@ $('binv').onclick = async () => {
 snd.volume(store.get('vol', .77)); const bs = $('bsnd'), sp = $('sndp'), tv = $('tv'); let shown = -1;
 // 아이콘 밑 노래 제목: 아이콘 폭을 넘으면 전광판처럼 왼쪽으로 천천히 흐릅니다
 const now = t => { const w = bs.querySelector('.now'), s = w.firstChild; if (w.dataset.t === t) return; w.dataset.t = t; w.classList.remove('run'); s.textContent = t; if (!t || s.offsetWidth <= w.clientWidth) return; const gap = 22, d = s.offsetWidth + gap; s.replaceChildren(el('b', '', t), el('b', '', t)); s.style.setProperty('--d', -d + 'px'); s.style.animationDuration = (d / 20).toFixed(1) + 's'; w.classList.add('run'); };
+// 평소에는 퍼피월드 음악이 나오고 영상은 뜨지 않습니다. 목록에서 유튜브 노래를 고른 사람에게만 작은 화면이 뜹니다
+let yt = { playing: false, want: false, song: 0 }; const musUI = () => { const v = yt.want || yt.playing, live = v ? yt.playing : tune.on, off = bgm.muted; bs.classList.toggle('on', live && !off); bs.classList.toggle('mute', off); bs.setAttribute('aria-label', off ? '음소거 풀기' : '노래 음소거'); tv.classList.toggle('open', v); $('tvn').textContent = SONGS[yt.song][1]; now(v ? SONGS[yt.song][1] : tune.on ? tune.name : ''); const own = $('songs').firstElementChild; own?.classList.toggle('on', !v); if (own) own.lastChild.textContent = tune.name; };
+const tune = makeTune({ volume: store.get('mvol', .17), tell: () => musUI() });
 const bgm = makeBgm({ holder: $('spot'), volume: store.get('mvol', .17), state: s => {
-  bs.classList.toggle('on', s.playing && !s.muted); bs.classList.toggle('mute', s.muted && (s.playing || s.want)); bs.setAttribute('aria-label', !s.playing && !s.want ? '노래 켜기' : s.muted ? '음소거 풀기' : '노래 음소거'); tv.classList.toggle('open', s.want || s.playing); $('tvn').textContent = SONGS[s.song][1]; now(s.playing || s.want ? SONGS[s.song][1] : '');
-  $('songs').querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', i === s.song)); if (s.song !== shown) { shown = s.song; const b = $('songs').children[shown]; if (b) $('songs').scrollTop = b.offsetTop - 46; } } });
-SONGS.forEach(([, n, a], i) => { const b = el('button', 'pill'); b.append(n, el('small', '', a)); b.onclick = () => { store.set('bgm', 1); store.set('mute', 0); bgm.mute(false); bgm.song(i); check(); }; $('songs').append(b); });
+  yt = s; if (enteredAt) { if (s.want || s.playing) tune.stop(); else tune.start(); } musUI();
+  $('songs').querySelectorAll('button').forEach((b, i) => i && b.classList.toggle('on', i - 1 === s.song && (s.want || s.playing))); if (s.song !== shown && (s.want || s.playing)) { shown = s.song; const b = $('songs').children[shown + 1]; if (b) $('songs').scrollTop = b.offsetTop - 46; } } });
+{ const b = el('button', 'pill'); b.append('퍼피월드 음악', el('small', '', '')); b.onclick = () => { bgm.off(); store.set('mute', 0); bgm.mute(false); tune.mute(false); musUI(); }; $('songs').append(b); }
+SONGS.forEach(([, n, a], i) => { const b = el('button', 'pill'); b.append(n, el('small', '', a)); b.onclick = () => { store.set('mute', 0); tune.mute(false); bgm.mute(false); bgm.song(i); check(); }; $('songs').append(b); });
 const panel = v => { sp.classList.toggle('open', v); sp.inert = !v; document.body.dataset.snd = v ? 1 : 0; if (v) { closePops(); social.closeWho(); bgm.load(); } }; panel(false); $('sndx').onclick = () => panel(false);
-let holdS = 0, held = false, tryT = 0; const stopS = () => clearTimeout(holdS), quiet = () => { clearTimeout(tryT); bgm.off(); store.set('bgm', 0); };
+let holdS = 0, held = false, tryT = 0; const stopS = () => clearTimeout(holdS), quiet = () => { clearTimeout(tryT); bgm.off(); };
 const check = () => { clearTimeout(tryT); tryT = setTimeout(() => { if (bgm.want && !bgm.playing && !bgm.stuck) toast('작은 화면의 재생 버튼을 눌러주세요'); }, 6000); };
 bs.addEventListener('pointerdown', e => { if (e.button) return; held = false; stopS(); holdS = setTimeout(() => { held = true; navigator.vibrate?.(12); panel(true); }, 450); }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) bs.addEventListener(n, stopS);
 bs.addEventListener('contextmenu', e => { e.preventDefault(); stopS(); panel(true); held = true; });
-bs.onclick = () => { if (held) { held = false; return; } if (bgm.playing || bgm.want) { store.set('mute', bgm.muted ? 0 : 1); return bgm.mute(!bgm.muted); } store.set('bgm', 1); store.set('mute', 0); bgm.mute(false); bgm.on(); check(); }; // 누르면 멈추지 않고 음소거만 합니다. 멈추기는 노래 화면의 ✕
+bs.onclick = () => { if (held) { held = false; return; } const m = !bgm.muted; store.set('mute', m ? 1 : 0); tune.mute(m); bgm.mute(m); musUI(); }; // 누르면 멈추지 않고 내 기기에서만 음소거합니다
 document.addEventListener('pointerdown', e => { if (sp.classList.contains('open') && !sp.contains(e.target) && !bs.contains(e.target) && !tv.contains(e.target)) panel(false); }, true);
 const slide = (id, v, live, done) => { const r = $(id), ui = () => r.style.setProperty('--v', r.value + '%'); r.value = Math.round(v * 100); ui(); r.oninput = () => { live(r.value / 100); ui(); }; r.onchange = () => done(r.value / 100); };
-slide('mvol', store.get('mvol', .17), v => bgm.volume(v), v => store.set('mvol', v)); slide('vol', snd.volume(), v => snd.volume(v), v => { store.set('vol', v); snd.play('enter', .8); });
-if (/iP(hone|ad|od)/.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) { $('mvol').disabled = true; $('ios').hidden = false; } // 아이폰은 웹에서 음악 볼륨을 바꿀 수 없습니다
+slide('mvol', store.get('mvol', .17), v => { bgm.volume(v); tune.volume(v); }, v => store.set('mvol', v)); slide('vol', snd.volume(), v => snd.volume(v), v => { store.set('vol', v); snd.play('enter', .8); });
 // 노래가 나오는 작은 화면: 끌어서 옮기고, ✕를 누르면 노래도 꺼집니다
 { const put = (x, y) => { tv.style.left = clamp(x, 6, Math.max(6, innerWidth - 214)) + 'px'; tv.style.top = clamp(y, 6, Math.max(6, innerHeight - 244)) + 'px'; tv.style.right = tv.style.bottom = 'auto'; }, at = store.get('tv', null); if (Array.isArray(at)) put(num(at[0]) * innerWidth, num(at[1]) * innerHeight);
-  const h = $('tvh'); let g = null; h.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; const r = tv.getBoundingClientRect(); g = [e.clientX - r.left, e.clientY - r.top]; h.setPointerCapture(e.pointerId); }); h.addEventListener('pointermove', e => { if (g) put(e.clientX - g[0], e.clientY - g[1]); }); for (const n of ['pointerup', 'pointercancel']) h.addEventListener(n, () => { if (!g) return; g = null; const r = tv.getBoundingClientRect(); store.set('tv', [r.left / innerWidth, r.top / innerHeight]); }); addEventListener('resize', () => { if (tv.style.left) { const r = tv.getBoundingClientRect(); put(r.left, r.top); } }); $('tvx').onclick = quiet; $('tvn2').onclick = () => { store.set('bgm', 1); bgm.next(); check(); }; }
+  const h = $('tvh'); let g = null; h.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; const r = tv.getBoundingClientRect(); g = [e.clientX - r.left, e.clientY - r.top]; h.setPointerCapture(e.pointerId); }); h.addEventListener('pointermove', e => { if (g) put(e.clientX - g[0], e.clientY - g[1]); }); for (const n of ['pointerup', 'pointercancel']) h.addEventListener(n, () => { if (!g) return; g = null; const r = tv.getBoundingClientRect(); store.set('tv', [r.left / innerWidth, r.top / innerHeight]); }); addEventListener('resize', () => { if (tv.style.left) { const r = tv.getBoundingClientRect(); put(r.left, r.top); } }); $('tvx').onclick = quiet; $('tvn2').onclick = () => { bgm.next(); check(); }; }
 
 // ---------- 시작 ----------
 let me;
-const social = makeSocial({ $, el, toast, clean, store, net, others, shot, me: () => me, zoneOf: a => a === me ? zone : a.zone, gender: a => (a === me ? look.g : a.L?.g) === 'm' ? '남자' : '여자', where: () => link, closePops, announce, line, tag: tagOf, hint: t => { t ||= '메시지 보내기'; if (msg.placeholder !== t) msg.placeholder = t; }, openLog: () => { log.hidden = false; log.scrollTop = log.scrollHeight; }, over: (w, l) => { snd.play('win', w === me ? 1 : Math.max(.25, heard(w))); if (l === me) { jend(); me.speed = 0; } l.safe = 0; pow.hit(l); const d = el('div', 'bub glass winb', 'WIN!'); pop(w, d, 4000); if (w === me) { jend(); me.speed = 0; } act(w, 'stomp'); setTimeout(() => w.obj.parent && act(w, 'stomp'), 2350); }, wardrobe: () => $('bwar').click(), bonk: a => { if (!bonk(me, a.peer)) return toast(a.pow ? '이미 헤롱헤롱해요' : '조금 뒤에 다시 때릴 수 있어요'); net.send({ hm: [++S.id, a.peer] }); line('', `${a.name}님을 뿅망치로 때렸습니다`); } });
+const social = makeSocial({ $, el, toast, clean, store, net, others, shot, me: () => me, zoneOf: a => a === me ? zone : a.zone, gender: a => (a === me ? look.g : a.L?.g) === 'm' ? '남자' : '여자', where: () => link, closePops, announce, line, tag: tagOf, hint: t => { t ||= '메시지 보내기'; if (msg.placeholder !== t) msg.placeholder = t; }, openLog: () => { log.hidden = false; log.scrollTop = log.scrollHeight; }, over: (w, l) => { snd.play('win', w === me ? 1 : Math.max(.25, heard(w))); if (l === me) { jend(); me.speed = 0; } l.safe = 0; pow.hit(l); const d = el('div', 'bub glass winb', 'WIN!'); pop(w, d, 4000); if (w === me) { jend(); me.speed = 0; } act(w, 'stomp'); setTimeout(() => w.obj.parent && act(w, 'stomp'), 2350); }, wardrobe: () => openWard(), bonk: a => { if (!bonk(me, a.peer)) return toast(a.pow ? '이미 헤롱헤롱해요' : '조금 뒤에 다시 때릴 수 있어요'); net.send({ hm: [++S.id, a.peer] }); line('', `${a.name}님을 뿅망치로 때렸습니다`); } });
 // 1 닉네임, 2 성별, 3 입장
-social.moods($('moods')); const step = n => { $('nameform').hidden = n !== 1; $('sexform').hidden = n !== 2; if (n === 2) { for (const g of ['f', 'm']) { const b = $('sex' + g); setIcon('basic', b.querySelector('canvas'), g); b.setAttribute('aria-pressed', look.g === g); } } };
+const step = n => { $('nameform').hidden = n !== 1; $('sexform').hidden = n !== 2; if (n === 2) { for (const g of ['f', 'm']) { const b = $('sex' + g); setIcon('basic', b.querySelector('canvas'), g); b.setAttribute('aria-pressed', look.g === g); } } };
 for (const g of ['f', 'm']) $('sex' + g).onclick = () => { look = okLook({ ...look, g }); store.set('look', look); dress(); drawFaces(); step(2); };
 $('sexback').onclick = () => step(1);
 $('nameform').addEventListener('submit', e => { e.preventDefault(); const n = clean($('nick').value, 8); if (!n) { $('nick').focus(); $('nick').placeholder = '닉네임을 입력해주세요'; return; } $('nick').blur(); step(2); });
 $('sexform').addEventListener('submit', e => {
   e.preventDefault(); const n = clean($('nick').value, 8); if (!n || busy) return;
   $('nick').blur(); scrollTo(0, 0); store.set('nick', n); S.n = n; me.since = Date.now(); naming(me, n); busy = true; $('iris').classList.add('on');
-  setTimeout(() => { $('start').hidden = true; hud.hidden = false; mode = 'play'; me.pos.set(-1.1 + Math.random() * 1.45, 0, -2.9 + Math.random() * .6); collide(me.pos); born.copy(me.pos); me.h = 0; camSet(0, .26, 6.2, true); C.dist = 10; camera(0); $('iris').classList.remove('on'); enteredAt = performance.now(); busy = false; join(); where(); announce(`${n}님이 퍼피월드에 입장했습니다`); snd.play('enter'); wet(); if (store.get('bgm', 1)) { bgm.mute(!!store.get('mute', 0)); bgm.on(); check(); } setTimeout(() => { act(me, 'bow'); net.act('bow'); }, 900); if (!store.get('tip', 0)) { store.set('tip', 1); setTimeout(() => toast(matchMedia('(pointer: coarse)').matches ? '화면 왼쪽 아래를 누른 채 끌면 걸어요' : '방향키나 WASD로 걷고, Shift를 누르면 뛰어요'), 1800); } S.P.bg = bgm.air; if (link === 'off') toast(WHY.off); for (const a of others.values()) line('', `${a.name}님이 함께 있어요`); }, 320);
+  setTimeout(() => { $('start').hidden = true; hud.hidden = false; mode = 'play'; me.pos.set(-1.1 + Math.random() * 1.45, 0, -2.9 + Math.random() * .6); collide(me.pos); born.copy(me.pos); me.h = 0; camSet(0, .26, 6.2, true); C.dist = 10; camera(0); $('iris').classList.remove('on'); enteredAt = performance.now(); busy = false; join(); where(); announce(`${n}님이 퍼피월드에 입장했습니다`); snd.play('enter'); wet(); { const m = !!store.get('mute', 0); tune.mute(m); tune.start(); bgm.mute(m); } setTimeout(() => { act(me, 'bow'); net.act('bow'); }, 900); if (!store.get('tip', 0)) { store.set('tip', 1); setTimeout(() => toast(matchMedia('(pointer: coarse)').matches ? '화면 왼쪽 아래를 누른 채 끌면 걸어요' : '방향키나 WASD로 걷고, Shift를 누르면 뛰어요'), 1800); } S.P.bg = bgm.air; if (link === 'off') toast(WHY.off); for (const a of others.values()) line('', `${a.name}님이 함께 있어요`); }, 320);
 });
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+let walkT = 0, stillT = 0;
+addEventListener('keydown', e => { if (e.key === 'Tab') document.body.dataset.tab = 1; }); addEventListener('pointerdown', () => { delete document.body.dataset.tab; }, true); // 테두리는 Tab 키로 옮겨 다닐 때만
 let last = 0, netT = 0, key = '';
 function frame(t) {
   requestAnimationFrame(frame); const dt = Math.min(.05, (t - last) / 1000 || .016); last = t; if (mode === 'load') return;
   if (mode === 'start') me.h = Math.sin(t / 2600) * .35; else move(dt);
+  // 걷는 동안에는 위쪽 아이콘이 스르르 사라졌다가, 멈추면 다시 나타납니다
+  if (mode === 'play' && me.speed > .3 && !social.open() && !sp.classList.contains('open')) { walkT += dt; stillT = 0; } else { stillT += dt; walkT = 0; } if (walkT > .15) hud.classList.add('walk'); else if (stillT > .3) hud.classList.remove('walk');
   camera(dt);
   for (const a of others.values()) { a.obj.visible = a.zone === zone && mode !== 'furn' && !!a.to; if (!a.to) continue; const dx = a.to[0] - a.pos.x, dz = a.to[1] - a.pos.z, D = Math.hypot(dx, dz); if (D > 5 || a.zone !== a.lz) { a.pos.x = a.to[0]; a.pos.z = a.to[1]; a.lz = a.zone; } else { const q = 1 - Math.exp(-dt * 8); a.pos.x += dx * q; a.pos.z += dz * q; } a.speed = D > .06 ? Math.max(a.to[3], .8) : 0; if (a.speed) a.h = angLerp(a.h, a.to[2], 1 - Math.exp(-dt * 10)); a.update(dt, cam.position); }
   pets.tick(dt, zone === 'out' && mode !== 'furn', cam.position); pow.tick(dt); me.update(dt, cam.position); for (const a of [me, ...others.values()]) if (a.steps !== a.stepped) { a.stepped = a.steps; if (mode === 'play') snd.play(zone === 'in' ? 'wood' : env.w === 'snow' ? 'snow' : 'grass', (a.speed > 2.5 ? 1 : .75) * heard(a)); }
@@ -472,7 +480,7 @@ function frame(t) {
     const guest = self.puppyWeb && !(await self.puppyWeb.opened.catch(() => null))?.owner, v = guest ? null : store.get('layout', null); env = okEnv(v?.env); setLayout('in', v?.in || DEFAULTS.in); setLayout('out', v?.out || DEFAULTS.out);
     connect(); drawFaces(); self.puppyWeb?.opened.then(o => { me.crown = o.owner; naming(me, me.name); social.book(o.book, o.my); board = o.signs; board.on(syncSigns); }).catch(() => {}); idb('readonly', s => s.getAll()).then(r => { mine = r || []; dress(); }).catch(() => {});
     setZone('in'); renderer.compile(scene, cam); setZone('out'); me.pos.set(0, 0, 1.6); camSet(0, .16, 5, true); $('nick').value = clean(store.get('nick', ''), 8);
-    mode = 'start'; bgm.load(); camera(0, true); requestAnimationFrame(frame);
+    mode = 'start'; camera(0, true); requestAnimationFrame(frame);
     setTimeout(() => { mode = 'start'; $('start').hidden = false; $('load').classList.add('off'); setTimeout(() => { $('load').remove(); clearInterval(self.dotT); }, 550); }, Math.max(0, LOADING_MS - (performance.now() - self.t0)));
   } catch (e) { console.error(e); $('load').querySelector('p').textContent = '입장하지 못했어요. 새로고침해주세요'; }
 })();

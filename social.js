@@ -1,7 +1,7 @@
 // 방명록, 프로필, 미니게임(가위바위보, 끝말잇기)
 export const svg = p => { const t = document.createElement('template'); t.innerHTML = `<svg viewBox="0 0 24 24">${p}</svg>`; return t.content.firstChild; };
 export const crownIcon = () => { const t = document.createElement('template'); t.innerHTML = '<svg class="cr" viewBox="0 0 22 20" role="img" aria-label="서버장"><path d="M2 5.500 6.500 10 11 2l4.500 8L20 5.500 18.500 18h-15z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>'; return t.content.firstChild; };
-import { pixel, MOODS } from './pixel.js';
+import { pixel } from './pixel.js';
 import { picture, makePad, makePhoto } from './doodle.js';
 import { UPDATES } from './updates.js';
 import { board, isWord, wrong, heads, loadWords, LIMIT, READY } from './word.js';
@@ -43,16 +43,16 @@ export function makeSocial(X) {
   // ---------- 프로필 ----------
   const rec = () => { const r = store.get('rec', [0, 0, 0]); return Array.isArray(r) ? r.slice(0, 3).map(v => v | 0) : [0, 0, 0]; };
   const time = t => new Date(t).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
-  // 오늘의 기분: 날이 바뀌면 다시 고릅니다
-  const today = () => new Date().toDateString(), mood = () => { const m = store.get('mood', null); return m?.d === today() && Object.hasOwn(MOODS, m.m) ? m.m : ''; };
-  function moods(box, say2 = () => {}) { const draw = () => { box.textContent = ''; for (const [k, n] of Object.entries(MOODS)) { const b = btn(k === mood() ? 'on' : '', null, () => { store.set('mood', { d: today(), m: k === mood() ? '' : k }); if (X.me().since) net.send({ md: mood() }); draw(); say2(); }); b.append(pixel('m_' + k)); b.setAttribute('aria-label', n); b.setAttribute('aria-pressed', k === mood()); box.append(b); } }; draw(); return box; }
   function profile(a) {
     const b = el('div', 'box pf'), c = el('canvas'), h = el('h2'), d = el('dl'), r = a === X.me() ? rec() : (Array.isArray(a.rec) ? a.rec : []).slice(0, 3).map(v => Math.max(0, v | 0)); X.shot(a, c); h.append(nameEl(a));
     const rows = [['성별', X.gender(a)], ['지금 있는 곳', X.zoneOf(a) === 'in' ? '집 안' : '집 앞'], ['입장한 시각', a.since > 1e12 ? time(a.since) : '방금'], ['미니게임', `${r[0] || 0}승 ${r[1] || 0}패 ${r[2] || 0}무`]]; if (a.bot) rows.unshift(['역할', '테스트 친구']); if (a.crown) rows.unshift(['역할', '서버장']);
-    for (const [k, v] of rows) { const q = el('dd'); q.append(v); d.append(el('dt', '', k), q); } const pv = el('div', 'pv'), feel = () => { pv.querySelector('.mb')?.remove(); const md = a === X.me() ? mood() : Object.hasOwn(MOODS, a.md ?? '') ? a.md : ''; const own = a === X.me(); if (!md && !own) return; const v = own ? btn('mb', null, () => { pick.hidden = !pick.hidden; v.setAttribute('aria-expanded', !pick.hidden); }) : el('div', 'mb'); if (!own) v.setAttribute('role', 'img'); v.setAttribute('aria-label', md ? `오늘의 기분: ${MOODS[md]}` : '오늘의 기분 고르기'); const f = pixel('m_' + (md || 'good')); if (!md) f.classList.add('unset'); v.append(f); pv.append(v); }, pick = el('div', 'moods'); pick.hidden = true; pv.append(c); feel(); b.append(pv, h); // 기분은 캐릭터 옆 말풍선으로
-    if (a === X.me()) { // 한마디는 본인만 고칩니다
-      const f = el('form', 'mo'), i = el('input'), go = el('button', '', '저장'); i.maxLength = 20; i.value = store.get('mo', ''); i.placeholder = '한마디를 적어보세요 (20자)'; i.autocomplete = 'off'; i.enterKeyHint = 'done'; i.setAttribute('aria-label', '한마디'); f.append(i, go); f.onsubmit = e => { e.preventDefault(); const v = clean(i.value, 20); store.set('mo', v); net.send({ mo: v }); i.value = v; i.blur(); toast(v ? '한마디를 바꿨어요' : '한마디를 지웠어요'); }; b.append(f, moods(pick, () => { pick.hidden = true; feel(); }));
-    } else if (a.mo) b.append(el('p', 'mo', a.mo)); b.append(d);
+    for (const [k, v] of rows) { const q = el('dd'); q.append(v); d.append(el('dt', '', k), q); } const pv = el('div', 'pv'); pv.append(c); b.append(pv, h);
+    // 한마디는 캐릭터 옆 말풍선에 나옵니다. 본인은 말풍선을 누르면 다시 고칩니다
+    if (a === X.me()) {
+      const f = el('form', 'mo'), i = el('input'), go = el('button', '', '저장'); i.maxLength = 20; i.placeholder = '한마디를 적어보세요 (20자)'; i.autocomplete = 'off'; i.enterKeyHint = 'done'; i.setAttribute('aria-label', '한마디'); f.append(i, go); b.append(f);
+      const talk = () => { const v = clean(store.get('mo', ''), 20); pv.querySelector('.mb')?.remove(); i.value = v; f.hidden = !!v; if (!v) return; const q = btn('mb', v, () => { f.hidden = false; i.focus(); }); q.setAttribute('aria-label', `한마디 고치기: ${v}`); pv.append(q); };
+      f.onsubmit = e => { e.preventDefault(); const v = clean(i.value, 20); store.set('mo', v); net.send({ mo: v }); i.blur(); talk(); }; talk();
+    } else if (a.mo) pv.append(el('div', 'mb', a.mo)); b.append(d);
     b.append(a === X.me() ? btns(btn('', '닫기', shut)) : btns(btn('', '닫기', shut), btn('go', '미니게임', () => pickGame(a)))); show(b, shut);
   }
 
@@ -201,5 +201,5 @@ export function makeSocial(X) {
   };
   addEventListener('keydown', e => { if (photo && /^Arrow(Left|Right)$/.test(e.key)) photo.move(e.key === 'ArrowLeft' ? -1 : 1); if (e.key === 'Escape') { if (photo) closePhoto(); else if (pad) closePad(); else if (menu) closeMenu(); else if (panel) closeBook(); else if (veil && !G && !ask) shut(); closeWho(); } });
 
-  return { moods, mood, openBook: () => { if (!panel) $('bbook').click(); }, who, closeWho, at: () => target, place, heard, gone, rec, say, open: () => !!(panel || veil), my: () => X.my, book(b, my) { bk = b; X.my = my; b.on(() => draw()); } };
+  return { openBook: () => { if (!panel) $('bbook').click(); }, who, closeWho, at: () => target, place, heard, gone, rec, say, open: () => !!(panel || veil), my: () => X.my, book(b, my) { bk = b; X.my = my; b.on(() => draw()); } };
 }

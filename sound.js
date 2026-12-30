@@ -11,6 +11,7 @@ export function unlock() { // 브라우저는 화면을 한 번 누른 뒤에만
 }
 for (const n of ['pointerdown', 'keydown']) self.addEventListener?.(n, unlock, true);
 self.document?.addEventListener('visibilitychange', () => { if (ac) document.hidden ? ac.suspend() : ac.resume().catch(() => {}); });
+export const context = () => ac;
 const ready = () => ac && ac.state !== 'suspended' && vol > 0;
 function env(t, a, len, g, to = out) { const e = ac.createGain(); e.gain.setValueAtTime(.0001, t); e.gain.exponentialRampToValueAtTime(g, t + a); e.gain.exponentialRampToValueAtTime(.0001, t + len); e.connect(to); return e; }
 function tone(type, f, t, len, g, { to, a = .006, dest } = {}) { const o = ac.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + len * .8); o.connect(env(t, a, len, g, dest)); o.start(t); o.stop(t + len + .02); return o; }

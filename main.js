@@ -373,7 +373,7 @@ $('binv').onclick = async () => {
 // ---------- 소리 ----------
 // 누르면 노래를 켜고 끄고, 꾹 누르면 볼륨과 곡 고르기가 나옵니다. 노래 플레이어는 Spotify 것이라 볼륨을 바꿀 수 없습니다
 snd.volume(store.get('vol', .7)); const SPK = '<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/>', bs = $('bsnd'), sp = $('sndp');
-const bgm = makeBgm({ holder: $('spot'), state: s => { bs.replaceChildren(svg(SPK + (s.playing ? '<path d="M15 9.200a4 4 0 0 1 0 5.600M17.600 6.700a7.500 7.500 0 0 1 0 10.600"/>' : '<path d="M15.500 9.700l5 5M20.500 9.700l-5 5"/>'))); bs.classList.toggle('on', s.playing); bs.setAttribute('aria-label', s.playing ? '노래 끄기' : '노래 켜기'); $('songs').querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', i === s.song)); } });
+let shown = -1; const bgm = makeBgm({ holder: $('spot'), first: store.get('song', 0), state: s => { store.set('song', s.song); bs.replaceChildren(svg(SPK + (s.playing ? '<path d="M15 9.200a4 4 0 0 1 0 5.600M17.600 6.700a7.500 7.500 0 0 1 0 10.600"/>' : '<path d="M15.500 9.700l5 5M20.500 9.700l-5 5"/>'))); bs.classList.toggle('on', s.playing); bs.setAttribute('aria-label', s.playing ? '노래 끄기' : '노래 켜기'); $('songs').querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', i === s.song)); if (s.song !== shown) { shown = s.song; const b = $('songs').children[shown]; if (b) $('songs').scrollTop = b.offsetTop - 46; } } });
 SONGS.forEach(([, n, a], i) => { const b = el('button', 'pill'); b.append(n, el('small', '', a)); b.onclick = () => { store.set('bgm', 1); bgm.song(i); }; $('songs').append(b); });
 const panel = v => { sp.classList.toggle('open', v); sp.inert = !v; if (v) { closePops(); social.closeWho(); bgm.load(); } }; panel(false);
 let holdS = 0, held = false, tryT = 0; const stopS = () => clearTimeout(holdS);

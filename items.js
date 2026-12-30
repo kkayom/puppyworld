@@ -39,7 +39,6 @@ export const clock = { value: 0 };
 // 시간과 날씨: 그림 캐릭터와 외곽선처럼 조명을 받지 않는 것들에 입히는 색과 안개
 export const air = { tint: { value: new THREE.Vector3(1, 1, 1) }, fogC: { value: new THREE.Vector3(1, 1, 1) }, fogR: { value: new THREE.Vector2(34, 75) } };
 export const AIR = `uniform vec3 tint,fogC;uniform vec2 fogR;vec3 airy(vec3 c){return mix(c*tint,fogC,smoothstep(fogR.x,fogR.y,1./gl_FragCoord.w));}\n`;
-export const glow = { value: new THREE.Vector3(1, 1, 1) }; // 방 불을 끄면 달 조명도 어두워집니다
 export const wind = { value: 1 }; // 집 안에서는 바람이 없어 화분이 흔들리지 않습니다
 PAINT.bloom = PAINT.paint; const SWAY = { leaf: ['smoothstep(.25,2.2,position.y)', 1], bloom: ['smoothstep(.02,.42,position.y)', 2.1] };
 const mats = {}, WARP = { roof: 1.15, brick: .95, leaf: 1.1 };
@@ -201,7 +200,7 @@ export const ITEMS = {
 export function makeItem(id, ci = 0) {
   const it = ITEMS[id], c = it.c[ci % it.c.length], b = new Build(); it.b(c, b);
   const o = b.done();
-  if (b.glow) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(.19, 2), new THREE.MeshBasicMaterial({ color: b.glow })); m.material.onBeforeCompile = q => { q.uniforms.glow = glow; q.fragmentShader = q.fragmentShader.replace('void main() {', 'uniform vec3 glow;void main() {').replace('#include <opaque_fragment>', 'outgoingLight*=glow;\n#include <opaque_fragment>'); }; m.position.y = .29; o.add(m); }
+  if (b.glow) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(.19, 2), new THREE.MeshBasicMaterial({ color: b.glow })); o.userData.moon = [m, b.glow]; m.position.y = .29; o.add(m); }
   return o;
 }
 // 보내주신 방 그림과 같은 배치 [가구, x, z, 방향(0~3), 색]

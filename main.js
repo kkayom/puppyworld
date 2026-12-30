@@ -29,10 +29,15 @@ for (const z of ['in', 'out']) { zones[z].add(layers[z]); scene.add(zones[z]); }
 let zone = 'out', mode = 'load'; // mode: load, start, play, furn, ward
 const sky = makeSky(scene, hemi, sun, zones); let env = okEnv();
 const wet = () => snd.rain(env.w === 'rain' && mode !== 'load' && mode !== 'start' ? 1 : 0, zone === 'in');
+// 달 조명: 하나씩 눌러 켜고 끕니다. 방 전등과 따로이고, 누구나 할 수 있습니다. 자리로 구별합니다
+const moons = new Map(), moonKey = it => (it.zone || zone) + Math.round(it.x * 20) + '.' + Math.round(it.z * 20), moonL = new THREE.PointLight('#ffe2a0', 0, 5, 1.8); scene.add(moonL);
+const moonSend = () => { if (S.n) net.send({ mn: [...moons].slice(-12).map(([k, v]) => [k, ...v]) }); };
+function moonsUp() { let lit = null; const dark = env.t === 'night' ? 1 : env.t === 'dusk' ? .6 : lamp.on ? .15 : .5; for (const it of items[zone]) { const m = it.o?.userData.moon; if (!m) continue; const on = moons.get(moonKey(it))?.[1] !== 0; if (!m[2]) { m[2] = sky.glow(m[1], 1.5, 0); m[2].position.y = .29; m[2].raycast = () => {}; it.o.add(m[2]); } m[0].material.color.set(m[1]); if (!on) m[0].material.color.lerp(new THREE.Color('#6d6a78'), .78).multiplyScalar(1.05 - dark * .6); m[2].visible = on; m[2].material.opacity = .18 + dark * (lamp.on ? .25 : .5); if (on && !lit) lit = it; } moonL.intensity = lit ? dark * (lamp.on ? .8 : 2.6) : 0; if (lit) { moonL.position.set(lit.x, lit.y + .7, lit.z); moonL.color.set(lit.o.userData.moon[1]); } }
+function moonTap(it) { const k = moonKey(it), v = moons.get(k) || [0, 1]; moons.delete(k); moons.set(k, [v[0] + 1, v[1] ? 0 : 1]); moonsUp(); snd.play('click'); moonSend(); }
 // 방 전등: 누구나 켜고 끌 수 있습니다. 누른 횟수 n이 큰 쪽이 지금 상태입니다
 const lamp = { n: 0, on: true }, showLamp = () => { const b = $('blamp'); b.classList.toggle('lit', lamp.on); b.setAttribute('aria-label', lamp.on ? '방 불 끄기' : '방 불 켜기'); b.setAttribute('aria-pressed', lamp.on); };
 const setLamp = (n, on) => { lamp.n = n; lamp.on = on; showLamp(); applySky(); };
-const applySky = () => { wet(); sky.apply(env, zone, items.out.filter(i => i.id === 'lamp'), lamp.on); renderer.shadowMap.needsUpdate = true; };
+const applySky = () => { wet(); sky.apply(env, zone, items.out.filter(i => i.id === 'lamp'), lamp.on); moonsUp(); renderer.shadowMap.needsUpdate = true; };
 function setZone(z) {
   zone = z; wind.value = z === 'in' ? 0 : 1; $('blamp').hidden = z !== 'in'; zones.in.visible = z === 'in'; zones.out.visible = z === 'out';
   const s = z === 'in' ? 7 : 15, c = sun.shadow.camera; c.left = c.bottom = -s; c.right = c.top = s; c.near = 1; c.far = 60; c.updateProjectionMatrix();
@@ -57,7 +62,7 @@ function place(it, z) {
   let y = 0; if (ITEMS[it.id].small) for (const q of items[z]) { const d = ITEMS[q.id]; if (q === it || !d.top) continue; const [w, h] = half(q.id, q.r); if (Math.abs(it.x - q.x) <= w + .02 && Math.abs(it.z - q.z) <= h + .02) y = Math.max(y, d.top); }
   it.y = y; it.o.position.set(it.x, y, it.z); it.o.rotation.y = it.r * Math.PI / 2; renderer.shadowMap.needsUpdate = true;
 }
-const settle = z => { items[z].forEach(i => place(i, z)); if (z === 'out') applySky(); };
+const settle = z => { items[z].forEach(i => place(i, z)); if (z === 'out') applySky(); else moonsUp(); };
 function setLayout(z, list) { if (!Array.isArray(list)) return; const stay = items[z].filter(i => i.id === 'sign'); for (const i of items[z]) if (i.id !== 'sign') layers[z].remove(i.o); items[z] = stay; list.slice(0, 70).forEach(a => Array.isArray(a) && addItem(z, a)); settle(z); }
 function fits(it, z) {
   const d = ITEMS[it.id], [w, h] = half(it.id, it.r);
@@ -132,9 +137,9 @@ function pick(x, y) {
   let best = null, near = 1e9;
   for (const a of [me, ...others.values()]) { if (!a.obj.visible) continue; v3.copy(a.pos); v3.y += .8; const D = cam.position.distanceTo(v3); v3.project(cam); if (v3.z > 1) continue; const s = innerHeight / (2 * Math.tan(cam.fov * Math.PI / 360) * D), X = (v3.x + 1) / 2 * innerWidth, Y = (1 - v3.y) / 2 * innerHeight; if (Math.abs(x - X) < Math.max(24, s * .34) && Math.abs(y - Y) < Math.max(34, s * .86) && D - (a === me ? 0 : .6) < near) { near = D - (a === me ? 0 : .6); best = a; } }
   const pt = petAt(x, y, near + .3); if (pt >= 0) { love(pt); return net.send({ pt: [++S.id, pt] }); }
-  aim({ clientX: x, clientY: y }); const hit = ray.intersectObjects(layers[zone].children, true).find(h => h.object.visible); let o = hit?.object; while (o && !o.userData.it) o = o.parent; let it = o?.userData.it, d = 38; const tap = it && /mailbox|sign/.test(it.id); if (best && !(tap && hit.distance < near)) return social.who(best); // 앞에 선 표지판과 우체통이 뒤에 있는 캐릭터보다 먼저입니다
-  if (!it || !/mailbox|sign/.test(it.id)) for (const q of items[zone]) if (/mailbox|sign/.test(q.id)) { v3.set(q.x, q.y + (q.id === 'sign' ? .5 : .85), q.z).project(cam); const k = Math.hypot((v3.x + 1) / 2 * innerWidth - x, (1 - v3.y) / 2 * innerHeight - y); if (v3.z < 1 && k < d) { d = k; it = q; } }
-  if (it?.id === 'mailbox') social.openBook(); else if (it?.id === 'sign') note(it); // 우체통은 방명록, 표지판은 적힌 글
+  aim({ clientX: x, clientY: y }); const hit = ray.intersectObjects(layers[zone].children, true).find(h => h.object.visible); let o = hit?.object; while (o && !o.userData.it) o = o.parent; let it = o?.userData.it, d = 38; const tap = it && /mailbox|sign|moon/.test(it.id); if (best && !(tap && hit.distance < near)) return social.who(best); // 앞에 선 표지판과 우체통이 뒤에 있는 캐릭터보다 먼저입니다
+  if (!tap) for (const q of items[zone]) if (/mailbox|sign|moon/.test(q.id)) { v3.set(q.x, q.y + ({ sign: .5, moon: .29 }[q.id] || .85), q.z).project(cam); const k = Math.hypot((v3.x + 1) / 2 * innerWidth - x, (1 - v3.y) / 2 * innerHeight - y); if (v3.z < 1 && k < d) { d = k; it = q; } }
+  if (it?.id === 'mailbox') social.openBook(); else if (it?.id === 'moon') moonTap(it); else if (it?.id === 'sign') note(it); // 우체통은 방명록, 표지판은 적힌 글
 }
 let busy = false;
 function move(dt) {
@@ -379,6 +384,7 @@ function peer(p) {
   const s = p.presence || {}; if (p.sameTab) return; social.heard(p.peer, s); if (p.peer !== BOT) bgm.hear(p.peer, s.bg); const n = clean(s.n, 8); let a = others.get(p.peer); if (!n) return;
   if (!a) { a = new Avatar(true); a.obj.visible = false; a.seen = { ms: 0, ac: 0, em: 0, hm: num(s.hm?.[0]) }; for (const [i] of Array.isArray(s.ms) ? s.ms : []) a.seen.ms = Math.max(a.seen.ms, num(i)); a.seen.ac = num(s.ac?.[0]); a.seen.em = num(s.em?.[0]); a.first = true; a.peer = p.peer; a.bot = p.peer === BOT; a.crown = !!p.owner; naming(a, n); scene.add(a.obj); others.set(p.peer, a); if (enteredAt) { if (performance.now() - enteredAt > 3500) { announce(`${n}님이 입장했습니다`); snd.play('enter', .6); } else line('', `${n}님이 함께 있어요`); } where(); }
   if (a.name !== n || a.crown !== !!p.owner) { a.crown = !!p.owner; naming(a, n); } if (Array.isArray(s.lt) && Number.isInteger(s.lt[0]) && s.lt[0] < 1e6 && (s.lt[0] > lamp.n || s.lt[0] === lamp.n && !s.lt[1] && lamp.on)) { setLamp(s.lt[0], !!s.lt[1]); if (S.n) net.send({ lt: [lamp.n, lamp.on ? 1 : 0] }); }
+  if (Array.isArray(s.mn)) { let ch = false; for (const q of s.mn.slice(0, 12)) { const [k, n, on] = Array.isArray(q) ? q : []; if (typeof k === 'string' && k.length < 16 && Number.isInteger(n) && n < 1e6 && n > (moons.get(k)?.[0] || 0)) { moons.set(k, [n, on ? 1 : 0]); ch = true; } } if (ch) { moonsUp(); moonSend(); } }
   a.since = num(s.t0); a.rec = s.rec; a.mo = clean(s.mo, 20); a.md = String(s.md || '');
   if (num(s.pt?.[0]) > (a.seen.pt ?? 1e9)) love(s.pt[1]); a.seen.pt = num(s.pt?.[0]);
   const k = JSON.stringify(s.k ?? {}); if (k !== a.k) { a.k = k; a.look(okLook(s.k)); }
@@ -413,22 +419,22 @@ $('binv').onclick = async () => {
 
 // ---------- 소리 ----------
 // 누르면 노래를 켜고 끄고, 꾹 누르면 음악과 효과음 볼륨, 곡 목록이 나옵니다
-snd.volume(store.get('vol', .7)); const bs = $('bsnd'), sp = $('sndp'), tv = $('tv'); let shown = -1;
+snd.volume(store.get('vol', .77)); const bs = $('bsnd'), sp = $('sndp'), tv = $('tv'); let shown = -1;
 // 아이콘 밑 노래 제목: 아이콘 폭을 넘으면 전광판처럼 왼쪽으로 천천히 흐릅니다
 const now = t => { const w = bs.querySelector('.now'), s = w.firstChild; if (w.dataset.t === t) return; w.dataset.t = t; w.classList.remove('run'); s.textContent = t; if (!t || s.offsetWidth <= w.clientWidth) return; const gap = 22, d = s.offsetWidth + gap; s.replaceChildren(el('b', '', t), el('b', '', t)); s.style.setProperty('--d', -d + 'px'); s.style.animationDuration = (d / 20).toFixed(1) + 's'; w.classList.add('run'); };
-const bgm = makeBgm({ holder: $('spot'), volume: store.get('mvol', .35), state: s => {
-  bs.classList.toggle('on', s.playing); bs.setAttribute('aria-label', s.playing ? '노래 끄기' : '노래 켜기'); tv.classList.toggle('open', s.want || s.playing); $('tvn').textContent = SONGS[s.song][1]; now(s.playing || s.want ? SONGS[s.song][1] : '');
+const bgm = makeBgm({ holder: $('spot'), volume: store.get('mvol', .17), state: s => {
+  bs.classList.toggle('on', s.playing && !s.muted); bs.classList.toggle('mute', s.muted && (s.playing || s.want)); bs.setAttribute('aria-label', !s.playing && !s.want ? '노래 켜기' : s.muted ? '음소거 풀기' : '노래 음소거'); tv.classList.toggle('open', s.want || s.playing); $('tvn').textContent = SONGS[s.song][1]; now(s.playing || s.want ? SONGS[s.song][1] : '');
   $('songs').querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', i === s.song)); if (s.song !== shown) { shown = s.song; const b = $('songs').children[shown]; if (b) $('songs').scrollTop = b.offsetTop - 46; } } });
-SONGS.forEach(([, n, a], i) => { const b = el('button', 'pill'); b.append(n, el('small', '', a)); b.onclick = () => { store.set('bgm', 1); bgm.song(i); check(); }; $('songs').append(b); });
+SONGS.forEach(([, n, a], i) => { const b = el('button', 'pill'); b.append(n, el('small', '', a)); b.onclick = () => { store.set('bgm', 1); store.set('mute', 0); bgm.mute(false); bgm.song(i); check(); }; $('songs').append(b); });
 const panel = v => { sp.classList.toggle('open', v); sp.inert = !v; document.body.dataset.snd = v ? 1 : 0; if (v) { closePops(); social.closeWho(); bgm.load(); } }; panel(false); $('sndx').onclick = () => panel(false);
 let holdS = 0, held = false, tryT = 0; const stopS = () => clearTimeout(holdS), quiet = () => { clearTimeout(tryT); bgm.off(); store.set('bgm', 0); };
 const check = () => { clearTimeout(tryT); tryT = setTimeout(() => { if (bgm.want && !bgm.playing && !bgm.stuck) toast('작은 화면의 재생 버튼을 눌러주세요'); }, 6000); };
 bs.addEventListener('pointerdown', e => { if (e.button) return; held = false; stopS(); holdS = setTimeout(() => { held = true; navigator.vibrate?.(12); panel(true); }, 450); }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) bs.addEventListener(n, stopS);
 bs.addEventListener('contextmenu', e => { e.preventDefault(); stopS(); panel(true); held = true; });
-bs.onclick = () => { if (held) { held = false; return; } if (bgm.playing || bgm.want) return quiet(); store.set('bgm', 1); bgm.on(); check(); };
+bs.onclick = () => { if (held) { held = false; return; } if (bgm.playing || bgm.want) { store.set('mute', bgm.muted ? 0 : 1); return bgm.mute(!bgm.muted); } store.set('bgm', 1); store.set('mute', 0); bgm.mute(false); bgm.on(); check(); }; // 누르면 멈추지 않고 음소거만 합니다. 멈추기는 노래 화면의 ✕
 document.addEventListener('pointerdown', e => { if (sp.classList.contains('open') && !sp.contains(e.target) && !bs.contains(e.target) && !tv.contains(e.target)) panel(false); }, true);
 const slide = (id, v, live, done) => { const r = $(id), ui = () => r.style.setProperty('--v', r.value + '%'); r.value = Math.round(v * 100); ui(); r.oninput = () => { live(r.value / 100); ui(); }; r.onchange = () => done(r.value / 100); };
-slide('mvol', store.get('mvol', .35), v => bgm.volume(v), v => store.set('mvol', v)); slide('vol', snd.volume(), v => snd.volume(v), v => { store.set('vol', v); snd.play('enter', .8); });
+slide('mvol', store.get('mvol', .17), v => bgm.volume(v), v => store.set('mvol', v)); slide('vol', snd.volume(), v => snd.volume(v), v => { store.set('vol', v); snd.play('enter', .8); });
 if (/iP(hone|ad|od)/.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) { $('mvol').disabled = true; $('ios').hidden = false; } // 아이폰은 웹에서 음악 볼륨을 바꿀 수 없습니다
 // 노래가 나오는 작은 화면: 끌어서 옮기고, ✕를 누르면 노래도 꺼집니다
 { const put = (x, y) => { tv.style.left = clamp(x, 6, Math.max(6, innerWidth - 214)) + 'px'; tv.style.top = clamp(y, 6, Math.max(6, innerHeight - 244)) + 'px'; tv.style.right = tv.style.bottom = 'auto'; }, at = store.get('tv', null); if (Array.isArray(at)) put(num(at[0]) * innerWidth, num(at[1]) * innerHeight);
@@ -445,7 +451,7 @@ $('nameform').addEventListener('submit', e => { e.preventDefault(); const n = cl
 $('sexform').addEventListener('submit', e => {
   e.preventDefault(); const n = clean($('nick').value, 8); if (!n || busy) return;
   $('nick').blur(); scrollTo(0, 0); store.set('nick', n); S.n = n; me.since = Date.now(); naming(me, n); busy = true; $('iris').classList.add('on');
-  setTimeout(() => { $('start').hidden = true; hud.hidden = false; mode = 'play'; me.pos.set(-1.1 + Math.random() * 1.45, 0, -2.9 + Math.random() * .6); collide(me.pos); born.copy(me.pos); me.h = 0; camSet(0, .26, 6.2, true); C.dist = 10; camera(0); $('iris').classList.remove('on'); enteredAt = performance.now(); busy = false; join(); where(); announce(`${n}님이 퍼피월드에 입장했습니다`); snd.play('enter'); wet(); if (store.get('bgm', 1)) { bgm.on(); check(); } setTimeout(() => { act(me, 'bow'); net.act('bow'); }, 900); if (!store.get('tip', 0)) { store.set('tip', 1); setTimeout(() => toast(matchMedia('(pointer: coarse)').matches ? '화면 왼쪽 아래를 누른 채 끌면 걸어요' : '방향키나 WASD로 걷고, Shift를 누르면 뛰어요'), 1800); } S.P.bg = bgm.air; if (link === 'off') toast(WHY.off); for (const a of others.values()) line('', `${a.name}님이 함께 있어요`); }, 320);
+  setTimeout(() => { $('start').hidden = true; hud.hidden = false; mode = 'play'; me.pos.set(-1.1 + Math.random() * 1.45, 0, -2.9 + Math.random() * .6); collide(me.pos); born.copy(me.pos); me.h = 0; camSet(0, .26, 6.2, true); C.dist = 10; camera(0); $('iris').classList.remove('on'); enteredAt = performance.now(); busy = false; join(); where(); announce(`${n}님이 퍼피월드에 입장했습니다`); snd.play('enter'); wet(); if (store.get('bgm', 1)) { bgm.mute(!!store.get('mute', 0)); bgm.on(); check(); } setTimeout(() => { act(me, 'bow'); net.act('bow'); }, 900); if (!store.get('tip', 0)) { store.set('tip', 1); setTimeout(() => toast(matchMedia('(pointer: coarse)').matches ? '화면 왼쪽 아래를 누른 채 끌면 걸어요' : '방향키나 WASD로 걷고, Shift를 누르면 뛰어요'), 1800); } S.P.bg = bgm.air; if (link === 'off') toast(WHY.off); for (const a of others.values()) line('', `${a.name}님이 함께 있어요`); }, 320);
 });
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 let last = 0, netT = 0, key = '';

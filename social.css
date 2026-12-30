@@ -102,3 +102,5 @@ body[data-time=night] .ic.on{background:var(--pink)}
 .pv{position:relative}.mb{position:absolute;left:calc(100% - 26px);top:6px;padding:8px;border-radius:20px;background:#fff;box-shadow:0 3px 12px rgba(90,50,70,.2);animation:bub .3s cubic-bezier(.2,1.5,.4,1)}.mb::after{content:"";position:absolute;left:3px;bottom:3px;width:14px;height:14px;background:#fff;border-radius:2px 8px 8px;transform:rotate(24deg);z-index:-1}.mb .px{width:36px;height:36px}
 /* 방 전등 */
 #blamp{position:absolute;right:14px;top:calc(84px + var(--st))}#blamp[hidden]{display:none}#blamp.lit{background:#ffe08a!important;color:#6b4a12}#hud #blamp:not(.lit){background:rgba(255,255,255,.7)}@media (max-width:430px){#blamp{right:10px;width:43px;height:43px;top:calc(80px + var(--st))}}
+.moods[hidden]{display:none}.mb .unset{opacity:.35;filter:grayscale(1)}button.mb:active{scale:.93}
+#bsnd.mute .eq{opacity:.55}#bsnd.mute::after{content:"";position:absolute;left:50%;top:50%;width:30px;height:2.5px;border-radius:2px;background:currentColor;transform:translate(-50%,-50%) rotate(-45deg);box-shadow:0 0 0 1.5px rgba(255,255,255,.8)}

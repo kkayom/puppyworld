@@ -11,6 +11,7 @@ import { makePets } from './pets.js';
 import { pixel } from './pixel.js';
 import { makeBgm, SONGS } from './bgm.js';
 import { makeTune } from './tune.js';
+import { makeHearts } from './hearts.js';
 import { makeTwinkle } from './twinkle.js';
 import { makePow, POW_LOCK } from './pow.js';
 
@@ -404,6 +405,12 @@ let enteredAt = 0, bot = null; const real = () => [...others.values()].filter(a 
 // 뿅망치: 맞는 동안과 헤롱거리는 동안은 못 움직이고, 끝나고 3초 동안은 다시 맞지 않습니다
 const heard = a => a === me ? 1 : a.zone === zone ? Math.max(0, 1 - a.pos.distanceTo(me.pos) / 9) * .7 : 0; // 멀리 있는 소리는 작게
 const pow = makePow(scene, cam, (a, n) => snd.play('pow', a === me ? 1 : heard(a), n)), whoIs = id => id === social.my() ? me : others.get(id);
+// 하트날리기: 윙크하면 하트가 친구에게 날아가고, 받은 친구는 부끄러워합니다
+const hearts = makeHearts(scene, a => { a.face(EXPR.indexOf('shy')); const k = heard(a); if (k) snd.play('heart', a === me ? 1 : k); });
+function kiss(from, id) {
+  const a = whoIs(id), now = performance.now(); if (!a || a === from || from.pow || (a === me ? zone : a.zone) !== (from === me ? zone : from.zone) || now < (from.kissed || 0)) return false; from.kissed = now + 2200; if (from === me) { jend(); me.speed = 0; }
+  const c = Math.atan2(cam.position.x - from.pos.x, cam.position.z - from.pos.z), d = Math.atan2(a.pos.x - from.pos.x, a.pos.z - from.pos.z), q = Math.atan2(Math.sin(d - c), Math.cos(d - c)); from.act = null; from.h = c + clamp(q, -.42, .42); from.face(EXPR.indexOf('wink')); hearts.fly(from, a); snd.play('kiss', Math.max(.3, heard(from))); return true; // 윙크가 보이도록 친구 쪽으로 살짝만 돌아봅니다
+}
 function bonk(from, id) { const a = whoIs(id); if (!a || a === from || a.pow || a.zone && a !== me && a.zone !== (from === me ? zone : from.zone) || performance.now() < (a.safe || 0)) return false; a.safe = performance.now() + POW_LOCK * 1000 + 3000; from.h = Math.atan2(a.pos.x - from.pos.x, a.pos.z - from.pos.z); if (a === me) { jend(); me.speed = 0; } pow.hit(a); return true; }
 let link = 'wait', dropT; const setLink = s => { if (link === s) return; link = s; where(); servers(); if (s === 'off' && enteredAt) toast(WHY.off); };
 const WHY = { wait: '친구들과 연결하는 중이에요', on: '연결됐어요. 친구가 초대받은 이메일로 로그인하고 들어오면 보여요', off: '지금은 혼자 놀기예요. 친구와 만나려면 둘 다 Claude에 로그인하고, 초대 메일로 들어와야 해요', ...self.puppyWeb?.why };
@@ -420,6 +427,7 @@ function peer(p) {
   for (const m of Array.isArray(s.ms) ? s.ms.slice(-3) : []) { const i = num(m?.[0]), t = clean(m?.[1], 60); if (i > a.seen.ms && t) { a.seen.ms = i; if (enteredAt) { bubble(a, t); line(a.name, t); } } }
   if (num(s.ac?.[0]) > a.seen.ac) { a.seen.ac = s.ac[0]; if (Object.hasOwn(ACTS, s.ac[1])) act(a, s.ac[1]); }
   if (num(s.hm?.[0]) > a.seen.hm) { a.seen.hm = s.hm[0]; if (enteredAt) { const t = whoIs(s.hm[1]); if (bonk(a, s.hm[1])) line('', `${a.name}님이 ${t.name}님을 뿅망치로 때렸습니다`); } }
+  if (num(s.ht?.[0]) > (a.seen.ht ?? 1e9) && enteredAt) { const t = whoIs(s.ht[1]); if (kiss(a, s.ht[1])) line('', `${a.name}님이 ${t.name}님에게 하트를 날렸습니다`); } a.seen.ht = num(s.ht?.[0]);
   if (num(s.em?.[0]) > a.seen.em) { a.seen.em = s.em[0]; if (Object.hasOwn(FACES, s.em[1])) emote(a, s.em[1]); }
 }
 // 서버 두 개(지구별, 별똥별): 꾸민 모습과 방명록은 같고, 만나는 사람과 채팅만 나뉩니다. 다른 서버 사람은 인원수만 셉니다
@@ -502,7 +510,7 @@ slide('mvol', store.get('mvol', .17), v => { bgm.volume(v); tune.volume(v); }, v
 
 // ---------- 시작 ----------
 let me;
-const social = makeSocial({ $, el, toast, clean, store, net, others, shot, me: () => me, zoneOf: a => a === me ? zone : a.zone, gender: a => (a === me ? look.g : a.L?.g) === 'm' ? '남자' : '여자', where: () => link, closePops, announce, line, tag: tagOf, hint: t => { t ||= '메시지 보내기'; if (msg.placeholder !== t) msg.placeholder = t; }, openLog: () => { log.hidden = false; log.scrollTop = log.scrollHeight; }, over: (w, l) => { snd.play('win', w === me ? 1 : Math.max(.25, heard(w))); if (l === me) { jend(); me.speed = 0; } l.safe = 0; pow.hit(l); const d = el('div', 'bub glass winb', 'WIN!'); pop(w, d, 4000); if (w === me) { jend(); me.speed = 0; } act(w, 'stomp'); setTimeout(() => w.obj.parent && act(w, 'stomp'), 2350); }, wardrobe: () => openWard(), bonk: a => { if (!bonk(me, a.peer)) return toast(a.pow ? '이미 헤롱헤롱해요' : '조금 뒤에 다시 때릴 수 있어요'); net.send({ hm: [++S.id, a.peer] }); line('', `${a.name}님을 뿅망치로 때렸습니다`); } });
+const social = makeSocial({ $, el, toast, clean, store, net, others, shot, me: () => me, zoneOf: a => a === me ? zone : a.zone, gender: a => (a === me ? look.g : a.L?.g) === 'm' ? '남자' : '여자', where: () => link, closePops, announce, line, tag: tagOf, hint: t => { t ||= '메시지 보내기'; if (msg.placeholder !== t) msg.placeholder = t; }, openLog: () => { log.hidden = false; log.scrollTop = log.scrollHeight; }, over: (w, l) => { snd.play('win', w === me ? 1 : Math.max(.25, heard(w))); if (l === me) { jend(); me.speed = 0; } l.safe = 0; pow.hit(l); const d = el('div', 'bub glass winb', 'WIN!'); pop(w, d, 4000); if (w === me) { jend(); me.speed = 0; } act(w, 'stomp'); setTimeout(() => w.obj.parent && act(w, 'stomp'), 2350); }, wardrobe: () => openWard(), kiss: a => { if (!kiss(me, a.peer)) return toast('조금 뒤에 다시 날릴 수 있어요'); net.send({ ht: [++S.id, a.peer] }); line('', `${a.name}님에게 하트를 날렸습니다`); }, bonk: a => { if (!bonk(me, a.peer)) return toast(a.pow ? '이미 헤롱헤롱해요' : '조금 뒤에 다시 때릴 수 있어요'); net.send({ hm: [++S.id, a.peer] }); line('', `${a.name}님을 뿅망치로 때렸습니다`); } });
 // 1 닉네임, 2 성별, 3 입장
 const step = n => { $('nameform').hidden = n !== 1; $('sexform').hidden = n !== 2; if (n === 2) { for (const g of ['f', 'm']) { const b = $('sex' + g); setIcon('basic', b.querySelector('canvas'), g); b.setAttribute('aria-pressed', look.g === g); } } };
 for (const g of ['f', 'm']) $('sex' + g).onclick = () => { look = okLook({ ...look, g }); store.set('look', look); dress(); drawFaces(); step(2); };
@@ -524,7 +532,7 @@ function frame(t) {
   if (mode === 'play' && me.speed > .3 && !social.open() && !sp.classList.contains('open')) { walkT += dt; stillT = 0; } else { stillT += dt; walkT = 0; } if (walkT > .15) { if (!hud.classList.contains('walk')) more(false); hud.classList.add('walk'); } else if (stillT > .3) hud.classList.remove('walk');
   camera(dt);
   for (const a of others.values()) { a.obj.visible = a.zone === zone && !!a.to; if (!a.to) continue; const dx = a.to[0] - a.pos.x, dz = a.to[1] - a.pos.z, D = Math.hypot(dx, dz); if (D > 5 || a.zone !== a.lz) { a.pos.x = a.to[0]; a.pos.z = a.to[1]; a.lz = a.zone; } else { const q = 1 - Math.exp(-dt * 8); a.pos.x += dx * q; a.pos.z += dz * q; } a.speed = D > .06 ? Math.max(a.to[3], .8) : 0; if (a.speed) a.h = angLerp(a.h, a.to[2], 1 - Math.exp(-dt * 10)); a.update(dt, cam.position); }
-  pets.tick(dt, zone === 'out', cam.position); pow.tick(dt); twinkle.tick(dt); me.update(dt, cam.position); for (const a of [me, ...others.values()]) if (a.steps !== a.stepped) { a.stepped = a.steps; if (mode === 'play') snd.play(zone === 'in' ? 'wood' : env.w === 'snow' ? 'snow' : 'grass', (a.speed > 2.5 ? 1 : .75) * heard(a)); }
+  pets.tick(dt, zone === 'out', cam.position); pow.tick(dt); twinkle.tick(dt); hearts.tick(dt); me.update(dt, cam.position); for (const a of [me, ...others.values()]) if (a.steps !== a.stepped) { a.stepped = a.steps; if (mode === 'play') snd.play(zone === 'in' ? 'wood' : env.w === 'snow' ? 'snow' : 'grass', (a.speed > 2.5 ? 1 : .75) * heard(a)); }
   clock.value = t / 1000; sky.tick(C.at, renderer.domElement.height, cam.position); zones[zone].userData.tick(t / 1000, cam.position); zones.out.userData.clouds.rotation.y = t / 90000;
   const sh = calm ? 0 : pow.shake(a => heard(a)); if (sh) { v3.copy(cam.position); cam.position.x += sh * Math.sin(t * .11); cam.position.y += sh * Math.cos(t * .14); renderer.render(scene, cam); cam.position.copy(v3); } else renderer.render(scene, cam); tags(); notes(); petTags(); orbit();
   if (S.n && t - netT > 100) { netT = t; const k = zone + me.pos.x.toFixed(2) + me.pos.z.toFixed(2) + me.speed.toFixed(1); if (k !== key) { key = k; net.pos(); } }

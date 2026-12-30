@@ -35,6 +35,8 @@ const FX = {
   // 잔디는 풀이 무성한 곳을 헤치는 '스스슥', 눈은 다져지며 '뽀드득'. 딱딱한 소리가 나지 않게 모두 부드럽게 시작합니다
   grass(t, g) { swell(t, .3, .1 * g, 'bandpass', 2300 + R() * 500, .6, { to: 4300 + R() * 700, up: .35 }); swell(t + .09, .24, .07 * g, 'bandpass', 5200, .7, { to: 3400, up: .4 }); for (let i = 0; i < 11; i++) { const len = .035 + R() * .05; swell(t + .01 + R() * .23, len, (.05 + R() * .09) * g, 'bandpass', 2600 + R() * 4200, 1.6, { to: 2400 + R() * 4600, up: .4 }); } },
   snow(t, g) { const f = 620 + R() * 120; for (const [at, len, a, b, k, r] of [[0, .11, f, f * 1.5, .8, 74], [.105, .19, f * 1.75, f * 1.2, 1, 52]]) { swell(t + at, len, 1.05 * g * k, 'bandpass', a, 5, { to: b, up: .3, rub: r + R() * 14 }); swell(t + at, len, .62 * g * k, 'bandpass', a * 2.3, 4, { to: b * 2.4, up: .35, rub: r * 1.5 }); swell(t + at, len, .1 * g * k, 'bandpass', 4200, .7, { up: .4, rub: r }); } },
+  kiss(t, g) { swell(t, .07, .5 * g, 'bandpass', 1500, 3, { to: 3200, up: .7 }); tone('sine', 900, t + .06, .09, .16 * g, { to: 1700 }); [1175, 1480, 1760].forEach((f, i) => tone('sine', f, t + .16 + i * .09, .28, .05 * g, { to: f * 1.02 })); }, // 쪽, 하고 하트가 나갑니다
+  heart(t, g) { [1568, 2093, 2637].forEach((f, i) => { tone('sine', f, t + i * .06, .34, .08 * g); tone('triangle', f, t + i * .06, .12, .02 * g); }); },
   click(t, g) { hiss(t, .012, .3 * g, 'bandpass', 2400, 1.2, { a: .001 }); hiss(t + .05, .016, .22 * g, 'bandpass', 1500, 1.2, { a: .001 }); }, // 딸깍 (전등 스위치)
   wood(t, g) { tone('sine', 165 + R() * 20, t, .09, .3 * g, { to: 82, a: .003 }); hiss(t, .025, .11 * g, 'bandpass', 1300 + R() * 300, 1.5); }, // 톡톡
 };

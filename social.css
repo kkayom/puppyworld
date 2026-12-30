@@ -25,7 +25,7 @@
 .hand.show{animation:bub .28s cubic-bezier(.2,1.8,.4,1)}.hand.good .px{animation:cheer .4s ease-in-out infinite alternate}@keyframes cheer{from{transform:translateY(0) scale(1)}to{transform:translateY(-8px) scale(1.12)}}.hand.bad{opacity:.6;scale:.82}
 .winb{font:24px/1 var(--px);color:#fff;background:linear-gradient(160deg,#ffb63d,#ff6f91);padding:12px 18px;text-shadow:0 2px 0 rgba(120,40,50,.4)}.winb::after{background:#ff7a80!important;border-color:transparent!important}
 /* 게임 중 표시 */
-.play .chip{position:absolute;top:8px;transform:translateX(-50%);white-space:nowrap;font:12px/1 var(--px);color:#8a4a60;background:#fff;border:2px solid #ffb3c7;border-radius:12px;padding:5px 9px;display:flex;align-items:center;gap:6px;animation:chip 1s ease-in-out infinite alternate}@keyframes chip{to{margin-top:-3px}}
+.play{order:10}.play .chip{white-space:nowrap;font:12px/1 var(--px);color:#8a4a60;background:#fff;border:2px solid #ffb3c7;border-radius:12px;padding:5px 9px;display:flex;align-items:center;gap:6px;animation:chip 1s ease-in-out infinite alternate}@keyframes chip{to{transform:translateY(-3px)}}
 .play .chip.on{background:#ff7f9c;border-color:#fff;color:#fff;font-size:14px}.play .chip b{font-weight:400;background:#fff;color:#ff5f86;border-radius:8px;min-width:20px;padding:3px 4px;text-align:center}.play .chip.hot b{background:#4a2c34;color:#ffd34e;animation:hot .4s ease-in-out infinite alternate}@keyframes hot{to{transform:scale(1.25)}}.play .chip.win{background:#ffd34e;border-color:#fff;color:#5a3a20}.play .chip.win .pips .on{background:#ff5f86}
 @media (prefers-reduced-motion:reduce){.play *{animation:none!important}}
 /* 방명록 */

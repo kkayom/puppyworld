@@ -44,7 +44,7 @@ export function makeSocial(X) {
   // 받은 사람에게는 확인할 때까지 창으로 알립니다. 다른 창이나 게임 중이면 끝난 뒤에 뜹니다
   setInterval(() => { if (!rs || !X.me()?.since || veil || G || ask || photo || pad) return; const e = rs.list().find(e => e.to === myUid); if (!e || e.x === NONE || rs.owner || store.get('roleSeen.' + location.hash, 0) >= stampOf(e)) return; const b = el('div', 'box'), p = el('p', 'given', `${clean(e.n, 8)}님이 “${clean(e.x, 10)}” 역할을 부여했습니다`); b.append(el('h2', '', '새 역할'), p, btns(btn('go', '확인', () => { store.set('roleSeen.' + location.hash, stampOf(e)); shut(); }))); show(b); }, 700);
   const HAMMER = '<rect x="3.500" y="4" width="11" height="7" rx="1.500" transform="rotate(-20 9 7.500)"/><path d="M6 4.500l2.300 6.500M11.300 2.700l2.300 6.500M11 10.800 16.500 21"/>';
-  function actions(a) { who(a); whoEl.replaceChildren(); const b = btn('', null, () => { closeWho(); X.bonk(a); }), i = el('span', 'ic glass'); i.append(svg(HAMMER)); b.append(i, '뿅망치'); whoEl.append(b); }
+  function actions(a) { who(a); whoEl.replaceChildren(); const b = btn('', null, () => { closeWho(); X.bonk(a); }), i = el('span', 'ic glass'); i.append(svg(HAMMER)); b.append(i, '뿅망치'); const h = btn('', null, () => { closeWho(); X.kiss(a); }), j = el('span', 'ic glass'); j.append(svg('<path d="M10 18.500C5.500 15.500 3 13 3 9.900A3.900 3.900 0 0 1 10 7.600a3.900 3.900 0 0 1 7 2.300c0 3.100-2.500 5.600-7 8.600zM18.500 4.500l2.500-1M19.500 8h2M17 2.500l.8-1"/>')); h.append(j, '하트날리기'); whoEl.append(b, h); }
   function place(ok, tag) { // 머리 위를 따라다닙니다
     if (!whoEl) return; whoEl.style.visibility = ok ? '' : 'hidden'; if (!ok) return; const m = tag.style.transform.match(/translate\(([-\d.]+)px, ?([-\d.]+)px/), up = parseFloat(tag.children[1].style.bottom) || 80, w = whoEl.offsetWidth, h = whoEl.offsetHeight;
     whoEl.style.transform = `translate(${Math.min(innerWidth - w - 8, Math.max(8, m[1] - w / 2)).toFixed(1)}px,${Math.max(70, m[2] - up - h - tag.children[1].offsetHeight - 6).toFixed(1)}px)`;
@@ -156,7 +156,7 @@ export function makeSocial(X) {
   }
   // 이름 아래에 상태를, 머리 위에 손을 띄웁니다
   function badge(p, o) {
-    let b = badges.get(p); if (!b) { b = el('div', 'play'); b.append(el('div', 'chip')); X.tag(p).append(b); badges.set(p, b); }
+    let b = badges.get(p); if (!b) { b = el('div', 'play'); b.append(el('div', 'chip')); X.tag(p).children[1].append(b); badges.set(p, b); }
     const key = JSON.stringify(o); if (b.dataset.k === key) return; b.dataset.k = key; const c = b.firstChild; c.className = 'chip' + (o.on ? ' on' : '') + (o.win ? ' win' : '') + (o.c <= 3 ? ' hot' : ''); c.textContent = o.t; if (o.c !== undefined) c.append(el('b', '', o.c)); if (o.s !== undefined) { const s = el('span', 'pips'); for (let i = 0; i < 2; i++) s.append(el('i', i < o.s ? 'on' : '')); s.setAttribute('aria-label', `${o.s}승`); c.append(s); }
     b.hand?.remove(); b.hand = null; if (o.h) { b.hand = el('div', 'hand' + (o.shake ? ' shake' : ' show') + (o.good ? ' good' : '') + (o.bad ? ' bad' : '')); b.hand.append(pixel(o.h === '-' ? 'q' : o.h)); }
     if (b.hand) X.tag(p).children[1].prepend(b.hand);

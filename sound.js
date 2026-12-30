@@ -31,10 +31,13 @@ const FX = {
 export function play(k, g = 1) { if (ready() && g > .03) FX[k](now() + .01, g); }
 export const test = (k, t = .05) => FX[k](t, 1);
 
-// 빗소리: 아주 여린 빗소리 위에 물방울이 토독토독 떨어집니다
-export function drops(t, n, dest = rainBus || out) { for (let i = 0; i < n; i++) { const at = t + R() * .25, f = 700 + R() * R() * 2300, g = .02 + R() * R() * .085; tone('sine', f * 1.5, at, .035 + R() * .03, g, { to: f * .7, a: .002, dest }); if (R() < .45) hiss(at, .014, g * .8, 'bandpass', 2600 + R() * 2400, 2, { dest }); if (R() < .18) tone('sine', f * 1.35, at + .05 + R() * .03, .03, g * .6, { to: f * .7, a: .002, dest }); } }
+// 빗소리: 잔잔한 빗소리 위에 빗방울이 토독토독 부딪힙니다. 음정이 들리지 않게 모두 잡음을 짧게 끊어 만듭니다
+export function drops(t, n, dest = rainBus || out) {
+  for (let i = 0; i < n * 5; i++) hiss(t + R() * .25, .006 + R() * .008, .05 + R() * .07, 'bandpass', 2200 + R() * 3000, .7, { a: .001, dest }); // 멀리서 자잘하게
+  for (let i = 0; i < n; i++) { let at = t + R() * .25; for (let k = R() < .55 ? 2 : 1; k--; at += .055 + R() * .06) { const g = .22 + R() * .3, f = 420 + R() * 760; hiss(at, .028 + R() * .018, g, 'bandpass', f, 1.3, { a: .0015, dest }); hiss(at, .007, g * .4, 'highpass', 2600, .5, { a: .001, dest }); } } // 가까이에서 토독
+}
 export function rain(level, inside) { // level 0이면 끕니다. 집 안에서는 창밖 소리처럼 작고 둔하게
-  rainOn = level; if (!ac) return; if (!rainBus) { rainBus = ac.createGain(); rainBus.gain.value = 0; const f = rainBus.f = ac.createBiquadFilter(); f.type = 'lowpass'; rainBus.connect(f).connect(out); const s = ac.createBufferSource(), b = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noise; s.loop = true; b.type = 'bandpass'; b.frequency.value = 2400; b.Q.value = .3; g.gain.value = .011; s.connect(b).connect(g).connect(rainBus); s.start(); }
+  rainOn = level; if (!ac) return; if (!rainBus) { rainBus = ac.createGain(); rainBus.gain.value = 0; const f = rainBus.f = ac.createBiquadFilter(); f.type = 'lowpass'; rainBus.connect(f).connect(out); const s = ac.createBufferSource(), b = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noise; s.loop = true; b.type = 'lowpass'; b.frequency.value = 1500; b.Q.value = .2; g.gain.value = .016; s.connect(b).connect(g).connect(rainBus); s.start(); }
   rainBus.gain.setTargetAtTime(level * (inside ? .6 : 1), now(), .5); rainBus.f.frequency.setTargetAtTime(inside ? 900 : 9000, now(), .3);
 }
-setInterval(() => { if (rainOn && rainBus && ready()) { const t = now(); if (rainT < t + .3) { rainT = Math.max(rainT, t); drops(rainT, 2 + R() * 3 | 0); rainT += .25; } } }, 120);
+setInterval(() => { if (rainOn && rainBus && ready()) { const t = now(); if (rainT < t + .3) { rainT = Math.max(rainT, t); drops(rainT, 1 + R() * 2.4 | 0); rainT += .25; } } }, 120);

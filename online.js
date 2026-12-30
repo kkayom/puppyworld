@@ -11,14 +11,16 @@ const sha = s => crypto.subtle.digest('SHA-256', typeof s === 'string' ? te.enco
 const ls = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 const idOf = async pub => b64(await sha(un64(pub))).slice(0, 16);
 
+// 퍼피월드는 하나뿐입니다. 여기에 서버장의 파크 번호(공유 링크의 # 뒤 16글자)를 적으면, 어떤 주소로 들어와도 모두 이 파크로 모입니다
+const HOME = self.PUPPY_HOME ?? '';
 async function open() {
   let own = ls.get('puppy.own'), asked = (location.hash.match(/^#([\w-]{16})$/) || [])[1];
   if (!own) { // 기기마다 열쇠를 하나 갖습니다. 내 파크의 주인 증명과 방명록 서명에 씁니다
     const k = await crypto.subtle.generateKey(EC, true, ['sign', 'verify']), pub = b64(await crypto.subtle.exportKey('raw', k.publicKey));
     own = { id: await idOf(pub), pub, jwk: await crypto.subtle.exportKey('jwk', k.privateKey) }; ls.set('puppy.own', own);
   }
-  const id = asked || own.id, owner = own?.id === id;
-  if (!asked) history.replaceState(null, '', '#' + id);
+  const id = HOME || asked || own.id, owner = own?.id === id;
+  if (asked !== id) history.replaceState(null, '', location.pathname + location.search + '#' + id);
   const signKey = await crypto.subtle.importKey('jwk', own.jwk, EC, false, ['sign']);
   const sign = async t => b64(await crypto.subtle.sign(SG, signKey, te.encode(t)));
   const check = async (pub, sig, t) => { try { return await crypto.subtle.verify(SG, await crypto.subtle.importKey('raw', un64(pub), EC, false, ['verify']), un64(sig), te.encode(t)); } catch { return false; } };

@@ -9,6 +9,9 @@ export const SONGS = [
   ['26pkzki0Lb98E5bHBKJJ08', 'This Time', '원더걸스'],
   ['2VarpyoSpCPNKI56WSAEMN', 'Because Of You', 'Ne-Yo'],
   ['5obznrLSxCWiQQLxsechCe', '사랑과 전쟁', '다비치'],
+  ['1yDR0pIKWBUT4JoAdFxyKl', 'V.I.P', '바다'],
+  ['3VjynkC2WbLXvsAIqfNJdQ', '사랑해', '마이티 마우스, 윤은혜'],
+  ['1qH6VoOY5hiMYVjDCLela0', 'My Man', '다비치'],
 ];
 export function makeBgm({ holder, state, first = 0 }) {
   let c = null, i = SONGS[first] ? first : 0, playing = false, want = false, last = 0, asked = 0; const uri = k => 'spotify:track:' + SONGS[k][0], tell = () => state({ playing, song: i, ready: !!c });

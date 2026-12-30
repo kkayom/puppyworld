@@ -1,9 +1,9 @@
 // 빙글 돌 때 몸 둘레에서 연노란 빛이 반짝반짝 피어올랐다가 스르르 사라집니다
 import * as THREE from 'three';
-import { canvasTex } from './items.js';
+import { canvasTex, mathTex } from './items.js';
 const N = 16, TIME = 2.1;
 export function makeTwinkle(scene) {
-  const halo = canvasTex('halo', 128, 128, c => { const g = c.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(255,240,160,1)'); g.addColorStop(.18, 'rgba(255,232,135,.62)'); g.addColorStop(.5, 'rgba(255,224,120,.17)'); g.addColorStop(1, 'rgba(255,220,110,0)'); c.fillStyle = g; c.fillRect(0, 0, 128, 128); });
+  const halo = mathTex('halo', 128, 128, (x, y) => { const r = Math.hypot(x - 64, y - 64) / 64, S = [[0, 240, 160, 1], [.18, 232, 135, .62], [.5, 224, 120, .17], [1, 220, 110, 0]]; if (r >= 1) return [255, 220, 110, 0]; const n = S.findIndex(v => v[0] > r), A = S[n - 1], B = S[n], k = (r - A[0]) / (B[0] - A[0]); return [255, ...[1, 2, 3].map(q => A[q] + (B[q] - A[q]) * k)]; });
   const flare = canvasTex('flare', 128, 128, c => { // 가운데가 하얗게 타오르고 네 갈래로 가늘게 뻗는 빛
     c.translate(64, 64); for (const [l, w, col] of [[62, 5, 'rgba(255,238,150,.55)'], [56, 2.6, 'rgba(255,252,225,1)']]) for (let i = 0; i < 4; i++) { c.rotate(Math.PI / 2); const g = c.createLinearGradient(0, 0, l, 0); g.addColorStop(0, col); g.addColorStop(1, 'rgba(255,240,160,0)'); c.fillStyle = g; c.beginPath(); c.moveTo(0, -w); c.quadraticCurveTo(l * .22, -w * .35, l, 0); c.quadraticCurveTo(l * .22, w * .35, 0, w); c.fill(); }
     const g = c.createRadialGradient(0, 0, 0, 0, 0, 17); g.addColorStop(0, 'rgba(255,255,250,1)'); g.addColorStop(.35, 'rgba(255,251,215,.95)'); g.addColorStop(1, 'rgba(255,238,150,0)'); c.fillStyle = g; c.fillRect(-20, -20, 40, 40); });

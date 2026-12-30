@@ -1,7 +1,7 @@
 // 시간(낮, 노을, 밤), 날씨(비, 눈, 벚꽃), 안개. 셋은 따로 고르고 함께 겹칩니다
 import * as THREE from 'three';
 import { landTop } from './world.js';
-import { air, clock, canvasTex } from './items.js';
+import { air, clock, canvasTex, mathTex } from './items.js';
 export const TIMES = { dawn: '새벽', day: '낮', dusk: '노을', night: '밤' }, WEATHERS = { rain: '비', snow: '눈', petal: '벚꽃', seed: '민들레 홀씨' };
 export const okEnv = e => ({ t: Object.hasOwn(TIMES, e?.t) ? e.t : 'day', w: Object.hasOwn(WEATHERS, e?.w) ? e.w : '', f: e?.f === true || e?.w === 'fog' });
 const T = {
@@ -23,7 +23,7 @@ export function makeSky(scene, hemi, sun, zones) {
   // 별, 달, 지는 해
   const sp = [], rnd = (s => () => (s = s * 16807 % 2147483647) / 2147483647)(9); for (let i = 0; i < 420; i++) { const a = rnd() * 6.283, y = .06 + rnd() * .9, r = Math.sqrt(1 - y * y); sp.push(Math.sin(a) * r * 95, y * 95, Math.cos(a) * r * 95); }
   const stars = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(sp, 3)), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { clk: clock, px: { value: 1 }, k: { value: 1 } }, vertexShader: 'uniform float clk,px;varying float a;void main(){float s=fract(position.x*7.13+position.z*3.7);a=.55+.45*sin(clk*(1.+s*2.)+s*40.);gl_PointSize=px*(1.6+s*2.6);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform float k;varying float a;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(1.,.97,.86,a*k*smoothstep(.5,.2,d));}' })); out.add(stars);
-  const glowT = canvasTex('glow', 128, 128, c => { const q = c.createRadialGradient(64, 64, 0, 64, 64, 64); q.addColorStop(0, 'rgba(255,255,255,1)'); q.addColorStop(.25, 'rgba(255,255,255,.55)'); q.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = q; c.fillRect(0, 0, 128, 128); });
+  const glowT = mathTex('glow', 128, 128, (x, y) => { const r = Math.hypot(x - 64, y - 64) / 64; return [255, 255, 255, r < .25 ? 1 - r * 1.8 : .55 * Math.max(0, 1 - (r - .25) / .75)]; });
   const glow = (c, s, o = 1) => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowT, color: c, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); m.scale.setScalar(s); return m; };
   const disc = (c, r, x, y, z) => { const g = new THREE.Group(), m = new THREE.Mesh(new THREE.CircleGeometry(r, 40), new THREE.MeshBasicMaterial({ color: c, fog: false })); g.add(glow(c, r * 6, .55), m); g.position.set(x, y, z); g.lookAt(0, 0, 0); out.add(g); return g; };
   const moon = disc('#fff4cf', 3.4, -30, 38, -66), low = disc('#ffdf9a', 6, 34, 17, -74);
@@ -57,7 +57,7 @@ export function makeSky(scene, hemi, sun, zones) {
   const rip = new THREE.InstancedMesh(new THREE.RingGeometry(.075, .09, 18).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: U, vertexShader: 'uniform vec3 at;uniform float clk;varying float a;void main(){vec3 s=instanceMatrix[3].xyz;float q=clk*.9+s.y*9.,k=fract(q);vec2 j=fract(s.xz*7.31+floor(q)*.618);vec2 w=at.xz+mod(j*15.-at.xz,15.)-7.5;vec2 e=7.5-abs(w-at.xz);a=(1.-k)*.5*smoothstep(0.,1.5,min(e.x,e.y))*step(pow(abs(w.x)/15.,3.4)+pow(abs(w.y-.75)/13.4,3.4),1.);vec3 p=position*(.3+k*1.3);gl_Position=projectionMatrix*viewMatrix*vec4(p.x+w.x,.075,p.z+w.y,1.);}', fragmentShader: 'varying float a;void main(){gl_FragColor=vec4(.95,.98,1.,a);}' }), 46); { const M = new THREE.Matrix4(); for (let i = 0; i < 46; i++) rip.setMatrixAt(i, M.setPosition(rnd(), rnd(), rnd())); } rip.frustumCulled = false; out.add(rip); FX.rain.userData.with = rip;
 
   // 안개: 멀리는 은은하게 흐려지고, 땅 가까이에는 얇은 안개가 천천히 흘러갑니다. 불빛 둘레는 넓게 번집니다
-  const mistT = canvasTex('mist', 256, 128, c => { for (let i = 0; i < 46; i++) { const x = 40 + rnd() * 176, y = 46 + rnd() * 40, r = 16 + rnd() * 26, q = c.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, 'rgba(255,255,255,.16)'); q.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = q; c.save(); c.translate(0, 0); c.fillRect(x - r, y - r, r * 2, r * 2); c.restore(); } });
+  const mistT = (() => { const p = Array.from({ length: 46 }, () => [40 + rnd() * 176, 46 + rnd() * 40, 16 + rnd() * 26]); return mathTex('mist', 256, 128, (x, y) => { let q = 1; for (const [a, b, r] of p) { const d = Math.hypot(x - a, y - b) / r; if (d < 1) q *= 1 - .16 * (1 - d); } return [255, 255, 255, 1 - q]; }); })();
   const mist = new THREE.Group(), puffs = Array.from({ length: 20 }, () => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: mistT, transparent: true, depthWrite: false, fog: false })), k = 5 + rnd() * 5; m.scale.set(k, 1.5 + rnd() * 1.1, 1); m.userData = { x: rnd() * 30, z: rnd() * 22, y: .55 + rnd() * .55, v: .1 + rnd() * .16, a: .34 + rnd() * .3, p: rnd() * 6 }; m.renderOrder = 7; mist.add(m); return m; }); out.add(mist);
   const halos = [[-2.6, 1.75, -4.1, 6], [2.6, 1.75, -4.1, 6], [0, 2.4, -3.4, 5.5]].map(([x, y, q, k]) => { const h = glow('#ffc377', k, .3); h.position.set(x, y, q); out.add(h); return h; });
   let env = okEnv(), z = 'out', range0 = [34, 75];

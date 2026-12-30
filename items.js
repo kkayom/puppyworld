@@ -7,6 +7,11 @@ const texCache = {};
 // 아이폰(사파리 계열)은 추적 방지 때문에 코드로 그린 그림에 알록달록한 점을 섞습니다. 그래서 모든 그림을 bake.py로 미리 구워 둔 파일로 바꿔 끼웁니다
 const baking = self.PUPPY_BAKE;
 export function baked(name, t) { name = name.replace(/\W/g, ''); if (baking) { baking[name] = t.image; return; } const i = new Image(); i.onload = () => { t.image = i; t.needsUpdate = true; }; i.src = `./tex/${name}.webp?v=2`; }
+// 그림판을 아예 거치지 않고 점마다 색을 계산한 그림. 안개와 불빛처럼 부드럽게 번지는 것에 씁니다
+export function mathTex(key, w, h, f) {
+  if (texCache[key]) return texCache[key]; const d = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const [r, g, b, a] = f(x + .5, y + .5), i = (y * w + x) * 4; d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = Math.max(0, Math.min(255, Math.round(a * 255))); }
+  const t = new THREE.DataTexture(d, w, h); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return texCache[key] = t;
+}
 export function canvasTex(key, w, h, draw, rep) {
   if (texCache[key]) return texCache[key];
   const c = document.createElement('canvas'); c.width = w; c.height = h;

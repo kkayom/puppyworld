@@ -166,6 +166,15 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--pink);outline-o
   let n = 0; self.dotT = setInterval(() => dots.textContent = '.'.repeat(n = (n + 1) % 4), 420); self.t0 = performance.now();
 }
 </script>
+<script>
+// 3D를 못 쓰거나 파일을 못 받으면 로딩에 멈추지 않고 이유를 알려줍니다
+(function () {
+  function say(t) { var p = document.querySelector('#load p'); if (p) { clearInterval(self.dotT); p.textContent = t; } }
+  var c = document.createElement('canvas'), ok = false; try { var g = c.getContext('webgl2'); ok = !!g; var x = g && g.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); } catch (e) {}
+  if (!ok) setTimeout(function () { say('이 브라우저는 3D를 쓸 수 없어요. Safari나 Chrome으로 열어주세요'); }, 0);
+  else addEventListener('error', function (e) { if (e.target && e.target.tagName === 'SCRIPT') say('파일을 받지 못했어요. 새로고침해주세요'); }, true);
+})();
+</script>
 <script type="module" src="./online.js"></script>
 <script type="module" src="main.js"></script>
 </body>

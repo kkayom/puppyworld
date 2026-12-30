@@ -1,0 +1,12 @@
+<!DOCTYPE html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>퍼피월드 연결 점검</title>
+<body style="font:16px/1.8 sans-serif;padding:20px"><h1 style="font-size:20px">중계 서버 점검</h1><div id="o"></div>
+<script type="module">
+import m from './mqtt.js'; const mqtt = m.connect ? m : m.default, t = 'puppyworld/check-' + Math.random().toString(36).slice(2);
+for (const u of ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://mqtt.eclipseprojects.io:443/mqtt']) {
+  const p = document.createElement('p'), name = new URL(u).hostname, t0 = performance.now(); p.textContent = name + ': 확인 중'; document.getElementById('o').append(p);
+  const c = mqtt.connect(u, { reconnectPeriod: 0, connectTimeout: 10000 }); let s = 0, done = false;
+  c.on('connect', () => c.subscribe(t, () => { s = performance.now(); c.publish(t, 'hi'); }));
+  c.on('message', () => { done = true; p.textContent = `${name}: 정상 (연결 ${Math.round(s - t0)}ms, 왕복 ${Math.round(performance.now() - s)}ms)`; c.end(); });
+  c.on('error', () => {}); setTimeout(() => { if (!done) { p.textContent = name + ': 연결 안 됨'; c.end(true); } }, 12000);
+}
+</script></body></html>

@@ -33,10 +33,6 @@
 #book header{padding:12px 14px 10px;background:rgba(248,248,250,.96);border-bottom:1px solid #e4e2e7;text-align:center}#book header b{font:400 17px var(--px)}#book header small{display:block;font-size:12px;color:#77727c;margin-top:2px}
 #bmsgs{flex:1;overflow-y:auto;padding:10px 12px 18px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 .day{text-align:center;font-size:12px;color:#8b8790;margin:16px 0 8px}.empty{text-align:center;color:#8b8790;margin-top:30vh;line-height:1.6}
-.g{display:flex;flex-direction:column;align-items:flex-start;margin:10px 0}.g.mine{align-items:flex-end}
-.g .n{font-size:12px;color:#77727c;margin:0 14px 3px}.g .b{max-width:78%;padding:9px 14px;border-radius:20px;background:#e9e9eb;color:#1c1a1e;font-size:16px;line-height:1.35;overflow-wrap:anywhere;white-space:pre-wrap;text-align:left}.g.mine .b{background:#ff6f91;color:#fff}.g.mine>.b{border-bottom-right-radius:6px}.g:not(.mine)>.b{border-bottom-left-radius:6px}
-.g .f{display:flex;gap:4px;align-items:center;font-size:12px;color:#8b8790;margin:0 6px}.g .f span{padding:0 6px}.g .f button{min-height:34px;padding:0 8px;color:#c93e64;font-size:13px}
-.c{margin:4px 0 0 16px;padding-left:10px;border-left:2px solid #ececf0;display:flex;flex-direction:column;align-items:flex-start;max-width:86%}.g.mine .c{margin:4px 16px 0 0;padding:0 10px 0 0;border-left:0;border-right:2px solid #ececf0;align-items:flex-end}.c .b,.g.mine .c .b{background:#f4f4f6;color:#1c1a1e;max-width:100%;font-size:15px;padding:7px 12px;border-radius:16px}.c .n{margin:5px 8px 2px}
 .new .b{animation:bub .3s}
 #bre{display:flex;align-items:center;padding:6px 8px 6px 18px;background:#fdeef2;font-size:14px}#bre span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#bre button{width:44px;height:36px;font-size:18px}
 #bform{display:flex;gap:8px;padding:8px 12px 10px;background:rgba(248,248,250,.96);border-top:1px solid #e4e2e7;align-items:center}#bform input{flex:1;height:42px;border:1px solid #d7d4da;border-radius:21px;padding:0 16px;font-size:16px;background:#fff;color:inherit;user-select:text;-webkit-user-select:text}#bform button{width:42px;height:42px;border-radius:50%;background:#ff6f91;display:grid;place-items:center;flex:none}#bform svg{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
@@ -47,3 +43,15 @@ body[data-time=night] #hud .glass,body[data-time=night] #sky .glass{background:r
 body[data-time=night] .ic.on{background:var(--pink)}
 .b.can{cursor:pointer;touch-action:pan-y;transition:transform .2s,filter .2s}.b.press{transform:scale(.96);filter:brightness(.93)}.b.held{filter:brightness(.88)}
 #bmenu{position:absolute;z-index:2;display:flex;border-radius:16px;overflow:hidden;background:#2f2630;color:#fff;box-shadow:0 8px 24px rgba(40,20,35,.35);animation:bub .2s cubic-bezier(.2,1.4,.4,1)}#bmenu button{height:46px;padding:0 20px;font-size:15px}#bmenu button+button{border-left:1px solid rgba(255,255,255,.18)}#bmenu .del{color:#ff9db1}
+/* 글 하나: 이름, 말풍선, 시간이 모두 말풍선 글자와 같은 선에서 시작합니다 (내 글은 오른쪽으로 뒤집힘) */
+.g{--ln:#d9d5dc;display:flex;flex-direction:column;align-items:flex-start;margin:14px 0}.g.mine{align-items:flex-end}
+.g .n{font-size:12px;line-height:16px;height:16px;color:#77727c;margin:0 14px 4px}
+.g .b{max-width:80%;padding:9px 14px;border-radius:20px;background:#e9e9eb;color:#1c1a1e;font-size:16px;line-height:22px;overflow-wrap:anywhere;white-space:pre-wrap;text-align:left}.g.mine>.b{background:#ff6f91;color:#fff;border-bottom-right-radius:6px}.g:not(.mine)>.b{border-bottom-left-radius:6px}
+.g .f{position:relative;display:flex;align-items:center;height:32px;padding:0 14px;font-size:12px;line-height:16px;color:#8b8790}.g .f span{white-space:nowrap}.g .f button{height:32px;padding:0 10px;color:#c93e64;font-size:12px;line-height:16px}.g.mine .f{flex-direction:row-reverse}
+/* 댓글: 글 말풍선에서 내려온 선이 둥글게 꺾여 댓글마다 이어집니다 */
+.c{align-self:stretch;display:flex;flex-direction:column}.k{position:relative;display:flex;flex-direction:column;align-items:flex-start;padding-left:30px}.g.mine .k{align-items:flex-end;padding:0 30px 0 0}
+.g .k .b{max-width:88%;background:#f1f0f3;font-size:15px;line-height:20px;padding:8px 13px;border-radius:18px}.g .k.own .b{background:#ffe1e8}.g .k .n{margin:0 13px 4px}.k .f{height:28px;padding:0 13px}
+.g.has>.f::before,.k:not(:last-child)::after,.k::before{content:"";position:absolute;left:8px;border:0 solid var(--ln)}
+.g.has>.f::before{top:0;bottom:0;border-left-width:2px}.k:not(:last-child)::after{top:0;bottom:0;border-left-width:2px}
+.k::before{top:0;width:22px;height:39px;border-width:0 0 2px 2px;border-bottom-left-radius:16px}
+.g.mine.has>.f::before,.g.mine .k:not(:last-child)::after{left:auto;right:8px}.g.mine .k::before{left:auto;right:8px;border-width:0 2px 2px 0;border-radius:0 0 16px 0}

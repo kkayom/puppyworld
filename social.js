@@ -102,7 +102,7 @@ export function makeSocial(X) {
   // 게임이 끝나면 누구의 화면에서나 이긴 사람은 신나고, 진 사람은 뿅망치를 맞습니다
   function ended(q, w, how) {
     const [a, b] = [q.p[w], q.p[1 - w]]; X.announce(`${a.name}님이 ${b.name}님을 ${how}`); X.over(a, b); const my = q.who.indexOf(X.my);
-    if (my >= 0 && G?.id === q.id) { noPick(); count(my === w ? 1 : -1); if (my === w) X.cheer(); const g = G; setTimeout(() => { if (G === g) quit(); }, 4600); }
+    if (my >= 0 && G?.id === q.id) { noPick(); count(my === w ? 1 : -1); const g = G; setTimeout(() => { if (G === g) quit(); }, 4600); }
   }
 
   // 끝말잇기: 두 사람의 상태만 보고 누구나 같은 진행 상황을 봅니다. 자기 차례에 10초가 지나면 스스로 졌다고 알립니다
@@ -123,9 +123,9 @@ export function makeSocial(X) {
     for (const [p, b] of badges) if (!live.has(p)) { b.remove(); b.hand?.remove(); badges.delete(p); } if (!G || G.k !== 'rps') noPick(); if (!G || G.k !== 'word' || G.st !== 'on') X.hint('');
     if (seen.size > 60) for (const k of [...seen.keys()].slice(0, 30)) seen.delete(k);
   }
-  // 이름 아래에 상태를, 머리 둘레에 글자를 띄웁니다
+  // 이름 아래에 상태를, 머리 위에 손을 띄웁니다
   function badge(p, o) {
-    let b = badges.get(p); if (!b) { b = el('div', 'play'); b.append(el('div', 'chip')); for (const c of o.s !== undefined ? ['✦', '✦', '✦'] : ['ㄱ', 'ㅏ', 'ㄴ', 'ㅎ']) b.append(el('i', '', c)); X.tag(p).append(b); badges.set(p, b); }
+    let b = badges.get(p); if (!b) { b = el('div', 'play'); b.append(el('div', 'chip')); X.tag(p).append(b); badges.set(p, b); }
     const key = JSON.stringify(o); if (b.dataset.k === key) return; b.dataset.k = key; const c = b.firstChild; c.className = 'chip' + (o.on ? ' on' : '') + (o.win ? ' win' : '') + (o.c <= 3 ? ' hot' : ''); c.textContent = o.t; if (o.c !== undefined) c.append(el('b', '', o.c)); if (o.s !== undefined) { const s = el('span', 'pips'); for (let i = 0; i < 2; i++) s.append(el('i', i < o.s ? 'on' : '')); s.setAttribute('aria-label', `${o.s}승`); c.append(s); }
     b.hand?.remove(); b.hand = null; if (o.h) { b.hand = el('div', 'hand' + (o.shake ? ' shake' : ' show') + (o.good ? ' good' : '') + (o.bad ? ' bad' : '')); b.hand.append(pixel(o.h === '-' ? 'q' : o.h)); }
     if (b.hand) X.tag(p).children[1].prepend(b.hand);
@@ -175,9 +175,9 @@ export function makeSocial(X) {
   $('bbook').onclick = () => {
     if (panel) return closeBook(); if (!bk) return toast('방명록을 불러오는 중이에요'); X.closePops(); closeWho(); panel = el('div'); panel.id = 'book'; $('bbook').classList.add('on'); $('bbook').setAttribute('aria-expanded', true); const h = el('header'), t = el('div'), M = el('div'), R = el('div'), f = el('form'), i = el('input'), s = el('button'); M.id = 'bmsgs'; R.id = 'bre'; R.hidden = true; f.id = 'bform'; i.id = 'binput'; i.maxLength = 200; i.autocomplete = 'off'; i.enterKeyHint = 'send'; i.setAttribute('aria-label', '방명록 글'); s.append(svg('<path d="M12 19V5M6 11l6-6 6 6"/>')); s.setAttribute('aria-label', '남기기'); s.addEventListener('pointerdown', e => e.preventDefault());
     t.append(el('b', '', '방명록')); h.append(t); const x = btn('', '✕', () => setReply(null)); x.setAttribute('aria-label', '취소'); R.append(el('span'), x); f.append(i, s); panel.append(h, M, R, f); root.append(panel); setReply(null);
-    f.onsubmit = async e => { e.preventDefault(); const v = clean(i.value, 200); if (!v) return; const to = reply?.id, fix = edit?.id; if (to) opened.add(to); setReply(null); i.value = ''; const sent = fix ? await bk.edit(fix, v) : await bk.add(X.me().name, v, to); draw(!to && !fix); if (!sent) toast('지금은 연결이 끊겨서, 다시 연결되면 친구에게 보여요'); }; draw(true); fit();
+    f.onsubmit = async e => { e.preventDefault(); const v = clean(i.value, 200); if (!v) return; const to = reply?.id, fix = edit?.id; if (to) opened.add(to); setReply(null); i.value = ''; const sent = fix ? await bk.edit(fix, { x: v }) : await bk.add(X.me().name, v, { to }); draw(!to && !fix); if (!sent) toast('지금은 연결이 끊겨서, 다시 연결되면 친구에게 보여요'); }; draw(true); fit();
   };
   addEventListener('keydown', e => { if (e.key === 'Escape') { if (menu) closeMenu(); else if (panel) closeBook(); else if (veil && !G && !ask) shut(); closeWho(); } });
 
-  return { who, closeWho, at: () => target, place, heard, gone, rec, say, open: () => !!(panel || veil), my: () => X.my, book(b, my) { bk = b; X.my = my; b.on(() => draw()); } };
+  return { openBook: () => { if (!panel) $('bbook').click(); }, who, closeWho, at: () => target, place, heard, gone, rec, say, open: () => !!(panel || veil), my: () => X.my, book(b, my) { bk = b; X.my = my; b.on(() => draw()); } };
 }

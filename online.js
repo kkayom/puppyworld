@@ -59,35 +59,41 @@ async function open() {
     if (one) one.publish(topic + '/home', u, { qos: 1, retain: true }); else out(topic + '/home', u, { qos: 1, retain: true });
   }
 
-  // ---------- 방명록: 글 하나가 중계 서버에 남는 메시지 하나입니다. 다녀간 기기마다 사본을 두고, 서버에서 사라진 글은 다시 올립니다 ----------
-  const bookKey = 'puppy.book.' + id, book = new Map(), kept = new Map(clients.map(c => [c, new Set()])); let bookCb = null, saveB = 0;
-  const line = e => JSON.stringify([id, e.id, e.to || '', e.n, e.t, e.x, ...(e.u ? [e.u] : [])]), tagB = m => m.d ? 'x' + m.d : m.e.id + ':' + (m.e.u || 0); // u는 고친 시각
-  async function keep(m, fresh) {
-    if (!m || typeof m.pub !== 'string' || typeof m.sig !== 'string') return false; const by = await idOf(m.pub).catch(() => ''), k = m.d || m.e?.id; if (typeof k !== 'string' || !/^[\w-]{12}$/.test(k)) return false;
-    const cur = book.get(k);
-    if (m.d) { if (cur?.m.d || !await check(m.pub, m.sig, 'del:' + id + ':' + k) || (by !== id && cur && cur.by !== by)) return !!cur?.m.d; book.set(k, { m, by }); }
-    else {
-      const e = m.e, newer = v => v && !v.m.d && v.by === by && v.m.e.t === e.t && (v.m.e.to || '') === (e.to || '') && Number.isFinite(e.u) && e.u > (v.m.e.u || 0) && e.u < Date.now() + 6e5; // 글쓴이만 고칠 수 있습니다
-      if (cur && !newer(cur) && !(cur.m.d && cur.by !== id && cur.by !== by)) return !cur.m.d;
-      if (typeof e.x !== 'string' || !e.x || e.x.length > 200 || typeof e.n !== 'string' || !e.n || e.n.length > 8 || !Number.isFinite(e.t) || e.t > Date.now() + 6e5 || (e.to && typeof e.to !== 'string') || !await check(m.pub, m.sig, line(e))) return false;
-      const now = book.get(k); if (now && now !== cur && !newer(now)) return true; book.set(k, { m, by });
+  // ---------- 방명록과 표지판: 글 하나가 중계 서버에 남는 메시지 하나입니다. 다녀간 기기마다 사본을 두고, 서버에서 사라진 글은 다시 올립니다 ----------
+  const line = e => JSON.stringify([id, e.id, e.to || '', e.n, e.t, e.x, ...(e.u ? [e.u] : []), ...(e.s ? [e.s] : [])]), tagB = m => m.d ? 'x' + m.d : m.e.id + ':' + (m.e.u || 0); // u는 고친 시각, s는 표지판 자리
+  async function makeShelf(seg, max, okS) {
+    const store = 'puppy.' + seg + '.' + id, all = new Map(), kept = new Map(clients.map(c => [c, new Set()])); let cb = null, saveB = 0;
+    async function keep(m, fresh) {
+      if (!m || typeof m.pub !== 'string' || typeof m.sig !== 'string') return false; const by = await idOf(m.pub).catch(() => ''), k = m.d || m.e?.id; if (typeof k !== 'string' || !/^[\w-]{12}$/.test(k)) return false;
+      const cur = all.get(k);
+      if (m.d) { if (cur?.m.d || !await check(m.pub, m.sig, 'del:' + id + ':' + k) || (by !== id && cur && cur.by !== by)) return !!cur?.m.d; all.set(k, { m, by }); }
+      else {
+        const e = m.e, newer = v => v && !v.m.d && v.by === by && v.m.e.t === e.t && (v.m.e.to || '') === (e.to || '') && Number.isFinite(e.u) && e.u > (v.m.e.u || 0) && e.u < Date.now() + 6e5; // 글쓴이만 고칠 수 있습니다
+        if (cur && !newer(cur) && !(cur.m.d && cur.by !== id && cur.by !== by)) return !cur.m.d;
+        if (typeof e.x !== 'string' || !e.x || e.x.length > max || typeof e.n !== 'string' || !e.n || e.n.length > 8 || !Number.isFinite(e.t) || e.t > Date.now() + 6e5 || (e.to && typeof e.to !== 'string') || !okS(e.s) || !await check(m.pub, m.sig, line(e))) return false;
+        const now = all.get(k); if (now && now !== cur && !newer(now)) return true; all.set(k, { m, by });
+      }
+      clearTimeout(saveB); saveB = setTimeout(() => { ls.set(store, [...all.values()].map(v => v.m).slice(-400)); cb?.(); }, fresh ? 0 : 150); return true;
     }
-    clearTimeout(saveB); saveB = setTimeout(() => { ls.set(bookKey, [...book.values()].map(v => v.m).slice(-400)); bookCb?.(); }, fresh ? 0 : 150); return true;
+    const put = async (m, one) => { const u = await seal(m), t = topic + '/' + seg + '/' + (m.d || m.e.id), o = { qos: 1, retain: true }; if (one) one.publish(t, u, o); else out(t, u, o); };
+    const send = async e => { const m = { e, pub: own.pub, sig: await sign(line(e)) }; await keep(m, true); await put(m); return up(); };
+    for (const m of ls.get(store) || []) await keep(m);
+    return {
+      seg, me: own.id, owner, on(f) { cb = f; f(); }, newId: () => b64(crypto.getRandomValues(new Uint8Array(9))),
+      list: () => [...all.values()].filter(v => !v.m.d).map(v => ({ ...v.m.e, by: v.by, crown: v.by === id })).sort((a, b) => a.t - b.t),
+      add(n, x, { to, s, id: k } = {}) { const e = { id: k || this.newId(), n, t: Date.now(), x }; if (to) e.to = to; if (s) e.s = s; return send(e); },
+      async edit(k, p) { const o = all.get(k); if (o && !o.m.d && o.by === own.id) return send({ ...o.m.e, ...p, u: Math.max(Date.now(), (o.m.e.u || 0) + 1) }); },
+      async del(k) { const m = { d: k, pub: own.pub, sig: await sign('del:' + id + ':' + k) }; await keep(m, true); await put(m); },
+      open(c) { kept.get(c).clear(); setTimeout(() => { if (c.connected) for (const v of all.values()) if (!kept.get(c).has(tagB(v.m))) put(v.m, c); }, 6000); },
+      hear(c, t, m) { if (t !== topic + '/' + seg + '/' + (m.d || m.e?.id)) return; kept.get(c).add(tagB(m)); return keep(m); },
+    };
   }
-  const putBook = async (m, one) => { const u = await seal(m), t = topic + '/gb/' + (m.d || m.e.id), o = { qos: 1, retain: true }; if (one) one.publish(t, u, o); else out(t, u, o); };
-  for (const m of ls.get(bookKey) || []) await keep(m);
-  const refill = c => setTimeout(() => { if (c.connected) for (const v of book.values()) if (!kept.get(c).has(tagB(v.m))) putBook(v.m, c); }, 6000);
-  const guestbook = {
-    me: own.id, owner, on(f) { bookCb = f; f(); },
-    list: () => [...book.values()].filter(v => !v.m.d).map(v => ({ ...v.m.e, by: v.by, crown: v.by === id })).sort((a, b) => a.t - b.t),
-    async add(n, x, to) { const e = { id: b64(crypto.getRandomValues(new Uint8Array(9))), n, t: Date.now(), x }; if (to) e.to = to; const m = { e, pub: own.pub, sig: await sign(line(e)) }; await keep(m, true); await putBook(m); return up(); },
-    async edit(k, x) { const o = book.get(k); if (!o || o.m.d || o.by !== own.id) return; const e = { ...o.m.e, x, u: Date.now() }, m = { e, pub: own.pub, sig: await sign(line(e)) }; await keep(m, true); await putBook(m); return up(); },
-    async del(k) { const m = { d: k, pub: own.pub, sig: await sign('del:' + id + ':' + k) }; await keep(m, true); await putBook(m); },
-  };
+  { const old = ls.get('puppy.book.' + id); if (old && !ls.get('puppy.gb.' + id)) ls.set('puppy.gb.' + id, old); } // 예전 이름으로 저장된 사본 옮기기
+  const num = v => Number.isFinite(v) && Math.abs(v) < 20, shelves = [await makeShelf('gb', 200, s => s === undefined), await makeShelf('sg', 40, s => Array.isArray(s) && s.length === 4 && (s[0] === 'in' || s[0] === 'out') && num(s[1]) && num(s[2]) && [0, 1, 2, 3].includes(s[3]))];
   for (const c of clients) {
-    c.on('connect', () => { kept.get(c).clear(); refill(c); c.subscribe([topic, topic + '/home', topic + '/gb/+'], () => { if (ready) post(); }); const v = ls.get('puppy.layout'); if (owner && v) sendLayout(JSON.stringify(v), c); connCb?.(true); });
+    c.on('connect', () => { for (const h of shelves) h.open(c); c.subscribe([topic, topic + '/home', ...shelves.map(h => topic + '/' + h.seg + '/+')], () => { if (ready) post(); }); const v = ls.get('puppy.layout'); if (owner && v) sendLayout(JSON.stringify(v), c); connCb?.(true); });
     c.on('close', () => connCb?.(up())); c.on('error', () => {});
-    c.on('message', (t, u) => { (t === topic ? hear(new Uint8Array(u)) : t.endsWith('/home') ? hearLayout(new Uint8Array(u)) : unseal(new Uint8Array(u)).then(m => { if (t !== topic + '/gb/' + (m.d || m.e?.id)) return; kept.get(c).add(tagB(m)); return keep(m); })).catch(() => {}); });
+    c.on('message', (t, u) => { (t === topic ? hear(new Uint8Array(u)) : t.endsWith('/home') ? hearLayout(new Uint8Array(u)) : unseal(new Uint8Array(u)).then(m => shelves.find(h => t.startsWith(topic + '/' + h.seg + '/'))?.hear(c, t, m))).catch(() => {}); });
   }
   setInterval(() => { const now = Date.now(); if (ready && now - lastSent > 3500) post(); for (const o of [...peers.values()]) if (now - o.at > 14000) drop(o.i); }, 1500);
   addEventListener('pagehide', () => { if (ready) post({ bye: 1 }); });
@@ -95,7 +101,7 @@ async function open() {
 
   const link = location.origin + location.pathname + '#' + id;
   return {
-    owner, link, my, book: guestbook,
+    owner, link, my, book: shelves[0], signs: shelves[1],
     room: { presence: async p => { Object.assign(state, p); if (state.n) ready = true; queue(); }, onPeers(f) { peersCb = f; if (peers.size) f({ joined: [...peers.values()].map(wrap), updated: [], left: [] }); }, onConnection(f) { connCb = f; f(up()); } },
     user: { canEdit: async () => owner, id: async () => null },
     db: { doc: () => ({ set: async v => sendLayout(v.json), get: async () => ({ exists: false }), onSnapshot(f) { layCb = f; if (layNow) f(shot(layNow)); } }) },

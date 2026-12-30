@@ -11,6 +11,7 @@ import { makePets } from './pets.js';
 import { pixel } from './pixel.js';
 import { makeBgm, SONGS } from './bgm.js';
 import { makeTune } from './tune.js';
+import { makeTwinkle } from './twinkle.js';
 import { makePow, POW_LOCK } from './pow.js';
 
 const LOADING_MS = 7000, BUBBLE_MS = 10000;
@@ -203,7 +204,9 @@ const popup = (b, p) => $(b).addEventListener('click', () => { const h = $(p).hi
 popup('bemo', 'emos'); popup('bact', 'acts');
 // 인사는 몸을 움직이지 않고 이쪽을 보며 이모티콘 말풍선을 띄웁니다
 const EMOJI = { bow: '👋' };
+const twinkle = makeTwinkle(scene);
 function act(a, k) {
+  if (k === 'spin') twinkle.burst(a);
   if (!EMOJI[k]) return a.play(k);
   a.act = null; if (a.speed < .15) a.h = Math.atan2(cam.position.x - a.pos.x, cam.position.z - a.pos.z);
   for (const o of tagOf(a).children[1].querySelectorAll('.wave')) o.remove(); const b = el('div', 'bub glass wave ' + k); b.append(el('span', '', EMOJI[k])); pop(a, b, 4000);
@@ -386,7 +389,7 @@ function peer(p) {
   if (!a) { a = new Avatar(true); a.obj.visible = false; a.seen = { ms: 0, ac: 0, em: 0, hm: num(s.hm?.[0]) }; for (const [i] of Array.isArray(s.ms) ? s.ms : []) a.seen.ms = Math.max(a.seen.ms, num(i)); a.seen.ac = num(s.ac?.[0]); a.seen.em = num(s.em?.[0]); a.first = true; a.peer = p.peer; a.bot = p.peer === BOT; a.crown = !!p.owner; naming(a, n); scene.add(a.obj); others.set(p.peer, a); if (enteredAt) { if (performance.now() - enteredAt > 3500) { announce(`${n}님이 입장했습니다`); snd.play('enter', .6); } else line('', `${n}님이 함께 있어요`); } where(); }
   if (a.name !== n || a.crown !== !!p.owner) { a.crown = !!p.owner; naming(a, n); } if (Array.isArray(s.lt) && Number.isInteger(s.lt[0]) && s.lt[0] < 1e6 && (s.lt[0] > lamp.n || s.lt[0] === lamp.n && !s.lt[1] && lamp.on)) { setLamp(s.lt[0], !!s.lt[1]); if (S.n) net.send({ lt: [lamp.n, lamp.on ? 1 : 0] }); }
   if (Array.isArray(s.mn)) { let ch = false; for (const q of s.mn.slice(0, 12)) { const [k, n, on] = Array.isArray(q) ? q : []; if (typeof k === 'string' && k.length < 16 && Number.isInteger(n) && n < 1e6 && n > (moons.get(k)?.[0] || 0)) { moons.set(k, [n, on ? 1 : 0]); ch = true; } } if (ch) { moonsUp(); moonSend(); } }
-  a.since = num(s.t0); a.rec = s.rec; a.mo = clean(s.mo, 10);
+  a.uid = p.uid || ''; a.since = num(s.t0); a.rec = s.rec; a.mo = clean(s.mo, 10);
   if (num(s.pt?.[0]) > (a.seen.pt ?? 1e9)) love(s.pt[1]); a.seen.pt = num(s.pt?.[0]);
   const k = JSON.stringify(s.k ?? {}); if (k !== a.k) { a.k = k; a.look(okLook(s.k)); }
   a.zone = s.z === 'in' ? 'in' : 'out'; if (Array.isArray(s.p)) { const B = a.zone === 'in' ? ROOM : 12; a.to = [clamp(num(s.p[0]), -B, B), clamp(num(s.p[1]), -B, B), num(s.p[2]), clamp(num(s.p[3]), 0, 4)]; if (a.first) { a.pos.set(a.to[0], 0, a.to[1]); a.h = a.to[2]; a.first = false; } }
@@ -468,7 +471,7 @@ function frame(t) {
   if (mode === 'play' && me.speed > .3 && !social.open() && !sp.classList.contains('open')) { walkT += dt; stillT = 0; } else { stillT += dt; walkT = 0; } if (walkT > .15) hud.classList.add('walk'); else if (stillT > .3) hud.classList.remove('walk');
   camera(dt);
   for (const a of others.values()) { a.obj.visible = a.zone === zone && mode !== 'furn' && !!a.to; if (!a.to) continue; const dx = a.to[0] - a.pos.x, dz = a.to[1] - a.pos.z, D = Math.hypot(dx, dz); if (D > 5 || a.zone !== a.lz) { a.pos.x = a.to[0]; a.pos.z = a.to[1]; a.lz = a.zone; } else { const q = 1 - Math.exp(-dt * 8); a.pos.x += dx * q; a.pos.z += dz * q; } a.speed = D > .06 ? Math.max(a.to[3], .8) : 0; if (a.speed) a.h = angLerp(a.h, a.to[2], 1 - Math.exp(-dt * 10)); a.update(dt, cam.position); }
-  pets.tick(dt, zone === 'out' && mode !== 'furn', cam.position); pow.tick(dt); me.update(dt, cam.position); for (const a of [me, ...others.values()]) if (a.steps !== a.stepped) { a.stepped = a.steps; if (mode === 'play') snd.play(zone === 'in' ? 'wood' : env.w === 'snow' ? 'snow' : 'grass', (a.speed > 2.5 ? 1 : .75) * heard(a)); }
+  pets.tick(dt, zone === 'out' && mode !== 'furn', cam.position); pow.tick(dt); twinkle.tick(dt); me.update(dt, cam.position); for (const a of [me, ...others.values()]) if (a.steps !== a.stepped) { a.stepped = a.steps; if (mode === 'play') snd.play(zone === 'in' ? 'wood' : env.w === 'snow' ? 'snow' : 'grass', (a.speed > 2.5 ? 1 : .75) * heard(a)); }
   clock.value = t / 1000; sky.tick(C.at, renderer.domElement.height, cam.position); zones[zone].userData.tick(t / 1000, cam.position); zones.out.userData.clouds.rotation.y = t / 90000;
   const sh = calm ? 0 : pow.shake(a => heard(a)); if (sh) { v3.copy(cam.position); cam.position.x += sh * Math.sin(t * .11); cam.position.y += sh * Math.cos(t * .14); renderer.render(scene, cam); cam.position.copy(v3); } else renderer.render(scene, cam); tags(); notes(); petTags();
   if (S.n && t - netT > 100) { netT = t; const k = zone + me.pos.x.toFixed(2) + me.pos.z.toFixed(2) + me.speed.toFixed(1); if (k !== key) { key = k; net.pos(); } }
@@ -478,7 +481,7 @@ function frame(t) {
     await Promise.all([loadAvatars(), document.fonts.load('20px Galmuri', '퍼피월드').catch(() => {})]);
     me = new Avatar(); scene.add(me.obj); await dress(); resize(); naming(me, '');
     const guest = self.puppyWeb && !(await self.puppyWeb.opened.catch(() => null))?.owner, v = guest ? null : store.get('layout', null); env = okEnv(v?.env); setLayout('in', v?.in || DEFAULTS.in); setLayout('out', v?.out || DEFAULTS.out);
-    connect(); drawFaces(); self.puppyWeb?.opened.then(o => { me.crown = o.owner; naming(me, me.name); social.book(o.book, o.my); board = o.signs; board.on(syncSigns); }).catch(() => {}); idb('readonly', s => s.getAll()).then(r => { mine = r || []; dress(); }).catch(() => {});
+    connect(); drawFaces(); self.puppyWeb?.opened.then(o => { me.crown = o.owner; naming(me, me.name); social.book(o.book, o.my, o.roles, o.uid); board = o.signs; board.on(syncSigns); }).catch(() => {}); idb('readonly', s => s.getAll()).then(r => { mine = r || []; dress(); }).catch(() => {});
     setZone('in'); renderer.compile(scene, cam); setZone('out'); me.pos.set(0, 0, 1.6); camSet(0, .16, 5, true); $('nick').value = clean(store.get('nick', ''), 8);
     mode = 'start'; camera(0, true); requestAnimationFrame(frame);
     setTimeout(() => { mode = 'start'; $('start').hidden = false; $('load').classList.add('off'); setTimeout(() => { $('load').remove(); clearInterval(self.dotT); }, 550); }, Math.max(0, LOADING_MS - (performance.now() - self.t0)));

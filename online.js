@@ -29,22 +29,23 @@ async function open() {
 
   const my = b64(crypto.getRandomValues(new Uint8Array(9))), peers = new Map(), left = new Map(), state = {};
   let seq = 0, peersCb = null, connCb = null, ready = false, timer = 0, lastSent = 0, layT = 0, layCb = null, layNow = null;
-  const crown = owner ? { pub: own.pub, sig: await sign('owner:' + id + ':' + my) } : undefined, crowned = new Map(); // 서버장 증명
-  const isOwner = async m => { if (!m.c || typeof m.c.pub !== 'string') return false; if (!crowned.has(m.i)) crowned.set(m.i, await idOf(m.c.pub).catch(() => '') === id && await check(m.c.pub, m.c.sig, 'owner:' + id + ':' + m.i)); return crowned.get(m.i); };
+  // 접속한 사람마다 기기 열쇠로 자기 증명을 보냅니다. 서버장 왕관과 역할이 이것으로 사람을 알아봅니다
+  const crown = { pub: own.pub, sig: await sign('owner:' + id + ':' + my) }, known = new Map();
+  const whois = async m => { if (!m.c || typeof m.c.pub !== 'string') return ''; if (!known.has(m.i)) known.set(m.i, await check(m.c.pub, m.c.sig, 'owner:' + id + ':' + m.i) ? await idOf(m.c.pub).catch(() => '') : ''); return known.get(m.i); };
   const clients = RELAYS.map(u => mqtt.connect(u, { clientId: 'pw_' + my + Math.random().toString(36).slice(2, 6), clean: true, keepalive: 30, reconnectPeriod: 4000, connectTimeout: 10000 }));
   const up = () => clients.some(c => c.connected);
   const out = (t, u, o) => { for (const c of clients) if (c.connected) c.publish(t, u, o); };
   const post = async extra => { lastSent = Date.now(); const n = ++seq; out(topic, await seal({ i: my, n, p: state, c: crown, ...extra }), { qos: 0 }); };
   const queue = () => { if (!ready || timer) return; timer = setTimeout(() => { timer = 0; post(); }, Math.max(0, 125 - (Date.now() - lastSent))); };
-  const wrap = o => ({ peer: o.i, sameTab: false, presence: o.p, owner: o.own });
+  const wrap = o => ({ peer: o.i, sameTab: false, presence: o.p, owner: o.own, uid: o.uid });
   const drop = i => { const o = peers.get(i); if (!o) return; peers.delete(i); left.set(i, o.n); peersCb?.({ joined: [], updated: [], left: [wrap(o)] }); };
 
   async function hear(u) {
     const m = await unseal(u); if (!m || m.i === my || typeof m.i !== 'string' || !Number.isFinite(m.n) || !m.p || typeof m.p !== 'object') return;
-    const own = await isOwner(m), old = peers.get(m.i); if (m.n <= (old?.n ?? left.get(m.i) ?? 0)) return;
+    const uid = await whois(m), own = uid === id, old = peers.get(m.i); if (m.n <= (old?.n ?? left.get(m.i) ?? 0)) return;
     if (m.bye) { if (old) { old.n = m.n; drop(m.i); } else left.set(m.i, m.n); return; }
     if (!old && peers.size >= 30) return;
-    const o = { i: m.i, n: m.n, p: m.p, own, at: Date.now() }; peers.set(m.i, o);
+    const o = { i: m.i, n: m.n, p: m.p, own, uid, at: Date.now() }; peers.set(m.i, o);
     peersCb?.({ joined: old ? [] : [wrap(o)], updated: old ? [wrap(o)] : [], left: [] });
     if (!old) queue();
   }
@@ -62,10 +63,10 @@ async function open() {
 
   // ---------- 방명록과 표지판: 글 하나가 중계 서버에 남는 메시지 하나입니다. 다녀간 기기마다 사본을 두고, 서버에서 사라진 글은 다시 올립니다 ----------
   const line = e => JSON.stringify([id, e.id, e.to || '', e.n, e.t, e.x, ...(e.u ? [e.u] : []), ...(e.s ? [e.s] : []), ...(e.p ? [e.p] : [])]), tagB = m => m.d ? 'x' + m.d : m.e.id + ':' + (m.e.u || 0); // u는 고친 시각, s는 표지판 자리, p는 그림
-  async function makeShelf(seg, max, okS, okP = p => p === undefined) {
+  async function makeShelf(seg, max, okS, okP = p => p === undefined, only = false) {
     const store = 'puppy.' + seg + '.' + id, all = new Map(), kept = new Map(clients.map(c => [c, new Set()])); let cb = null, saveB = 0;
     async function keep(m, fresh) {
-      if (!m || typeof m.pub !== 'string' || typeof m.sig !== 'string') return false; const by = await idOf(m.pub).catch(() => ''), k = m.d || m.e?.id; if (typeof k !== 'string' || !/^[\w-]{12}$/.test(k)) return false;
+      if (!m || typeof m.pub !== 'string' || typeof m.sig !== 'string') return false; const by = await idOf(m.pub).catch(() => ''), k = m.d || m.e?.id; if (typeof k !== 'string' || !/^[\w-]{12}$/.test(k) || only && by !== id) return false;
       const cur = all.get(k);
       if (m.d) { if (cur?.m.d || !await check(m.pub, m.sig, 'del:' + id + ':' + k) || (by !== id && cur && cur.by !== by)) return !!cur?.m.d; all.set(k, { m, by }); }
       else {
@@ -90,7 +91,7 @@ async function open() {
     };
   }
   { const old = ls.get('puppy.book.' + id); if (old && !ls.get('puppy.gb.' + id)) ls.set('puppy.gb.' + id, old); } // 예전 이름으로 저장된 사본 옮기기
-  const num = v => Number.isFinite(v) && Math.abs(v) < 20, shelves = [await makeShelf('gb', 200, s => s === undefined, p => p === undefined || typeof p === 'string' && PIC.test(p)), await makeShelf('sg', 40, s => Array.isArray(s) && s.length === 4 && (s[0] === 'in' || s[0] === 'out') && num(s[1]) && num(s[2]) && [0, 1, 2, 3].includes(s[3]))];
+  const num = v => Number.isFinite(v) && Math.abs(v) < 20, shelves = [await makeShelf('gb', 200, s => s === undefined, p => p === undefined || typeof p === 'string' && PIC.test(p)), await makeShelf('sg', 40, s => Array.isArray(s) && s.length === 4 && (s[0] === 'in' || s[0] === 'out') && num(s[1]) && num(s[2]) && [0, 1, 2, 3].includes(s[3])), await makeShelf('rl', 10, s => s === undefined, undefined, true)]; // rl은 역할: 서버장이 서명한 것만 받습니다
   for (const c of clients) {
     c.on('connect', () => { for (const h of shelves) h.open(c); c.subscribe([topic, topic + '/home', ...shelves.map(h => topic + '/' + h.seg + '/+')], () => { if (ready) post(); }); const v = ls.get('puppy.layout'); if (owner && v) sendLayout(JSON.stringify(v), c); connCb?.(true); });
     c.on('close', () => connCb?.(up())); c.on('error', () => {});
@@ -102,7 +103,7 @@ async function open() {
 
   const link = location.origin + location.pathname + '#' + id;
   return {
-    owner, link, my, book: shelves[0], signs: shelves[1],
+    owner, link, my, book: shelves[0], signs: shelves[1], roles: shelves[2], uid: own.id,
     room: { presence: async p => { Object.assign(state, p); if (state.n) ready = true; queue(); }, onPeers(f) { peersCb = f; if (peers.size) f({ joined: [...peers.values()].map(wrap), updated: [], left: [] }); }, onConnection(f) { connCb = f; f(up()); } },
     user: { canEdit: async () => owner, id: async () => null },
     db: { doc: () => ({ set: async v => sendLayout(v.json), get: async () => ({ exists: false }), onSnapshot(f) { layCb = f; if (layNow) f(shot(layNow)); } }) },

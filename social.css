@@ -103,3 +103,4 @@ body[data-time=night] .ic.on{background:var(--pink)}
 #bsnd.mute .eq{opacity:.55}#bsnd.mute::after{content:"";position:absolute;left:50%;top:50%;width:30px;height:2.5px;border-radius:2px;background:currentColor;transform:translate(-50%,-50%) rotate(-45deg);box-shadow:0 0 0 1.5px rgba(255,255,255,.8)}
 #info,#tools,#blamp{transition:opacity .35s,translate .35s,visibility .35s}#hud.walk #info,#hud.walk #tools,#hud.walk #blamp{opacity:0;translate:0 -12px;visibility:hidden}
 .vein{width:44px;height:44px;animation:vein .5s ease-in-out infinite alternate}@keyframes vein{to{transform:scale(1.14) rotate(6deg)}}@media (prefers-reduced-motion:reduce){.vein{animation:none}}
+.box .given{font-size:16px;line-height:1.6;color:#4a3a42;padding:6px 4px;word-break:keep-all;overflow-wrap:anywhere}

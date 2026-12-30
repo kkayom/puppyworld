@@ -25,8 +25,24 @@ export function makeSocial(X) {
     whoEl.append(mk('프로필', '<circle cx="12" cy="8.500" r="3.800"/><path d="M4.500 20a7.500 7.500 0 0 1 15 0"/>', () => profile(a)));
     if (a === X.me()) whoEl.append(mk('옷장', '<path d="M12 9V7.600a2.100 2.100 0 1 0-2.100-2.100"/><path d="m12 9 8.600 6.600A1.400 1.400 0 0 1 19.700 18H4.300a1.400 1.400 0 0 1-.9-2.400z"/>', X.wardrobe), mk('업데이트', '<path d="M5 10v4h3l7 4V6l-7 4zM18 9.500a3.500 3.500 0 0 1 0 5M8 14v5h3v-3.500"/>', news));
     else whoEl.append(mk('미니게임', '<path d="M7.500 7.500h9a5 5 0 0 1 4.800 6.300l-.8 2.900a2.300 2.300 0 0 1-4 .8L15 15.500H9l-1.500 2a2.300 2.300 0 0 1-4-.8l-.8-2.900a5 5 0 0 1 4.800-6.300zM8 10v3M6.500 11.500h3M15.500 10.500v.1M17.500 12.700v.1"/>', () => pickGame(a)), mk('행동', '<path d="M8 11V5.500a1.500 1.500 0 0 1 3 0V10M11 10V4.200a1.500 1.500 0 0 1 3 0V10M14 10V5.500a1.500 1.500 0 0 1 3 0V13M8 11V9.500a1.500 1.500 0 0 0-3 0V14.500a6 6 0 0 0 12 0V13"/>', () => actions(a)));
+    if (a !== X.me() && rs?.owner) whoEl.append(mk('역할변경', '<path d="M4.500 12.500V5.500a1 1 0 0 1 1-1h7l7.500 7.500-8 8z"/><path d="M8.500 8.500v.1"/>', () => editRole(a)));
     whoEl.style.visibility = 'hidden'; root.append(whoEl);
   }
+  // ---------- 역할: 서버장이 친구에게 붙여줍니다 ----------
+  let rs = null, myUid = '', botRole = ''; const heardRole = new Map(), NONE = '-', stampOf = e => e.u || e.t;
+  const roleOf = a => a.bot ? botRole : rs?.list().find(e => e.to === (a === X.me() ? myUid : a.uid) && e.x !== NONE)?.x.slice(0, 10) || '';
+  const personOf = uid => uid === myUid ? X.me() : [...others.values()].find(a => a.uid === uid), given = (by, to, x) => `${by}님이 ${to}님에게 “${x}” 역할을 부여했습니다`;
+  function editRole(a) {
+    if (!a.bot && !a.uid) return toast('친구가 새로고침하면 역할을 줄 수 있어요'); const b = el('div', 'box'), h = el('h2'), f = el('form', 'mo'), i = el('input'), was = roleOf(a); h.append(nameEl(a), '님의 역할'); i.maxLength = 10; i.value = was; i.placeholder = '역할을 적어주세요 (10자)'; i.autocomplete = 'off'; i.enterKeyHint = 'done'; i.setAttribute('aria-label', '역할'); f.append(i, el('button', '', '주기'));
+    const put = async x => { shut(); if (a.bot) { botRole = x; if (x) X.announce(given(X.me().name, a.name, x)); return; } const id = a.uid.slice(0, 12), old = rs.list().find(e => e.id === id), n = X.me().name; const ok = old ? await rs.edit(id, { x: x || NONE, n }) : await rs.add(n, x, { id, to: a.uid }); if (!ok) toast('지금은 연결이 끊겨서, 다시 연결되면 전해져요'); };
+    f.onsubmit = e => { e.preventDefault(); const v = clean(i.value, 10); if (!v || v === NONE) return toast('역할을 적어주세요'); if (v === was) return shut(); put(v); };
+    b.append(h, f, was ? btns(btn('', '역할 없애기', () => { put(''); toast('역할을 없앴어요'); }), btn('', '닫기', shut)) : btns(btn('', '닫기', shut))); show(b, shut); i.focus();
+  }
+  function rolesChanged() { // 방금 바뀐 것만 시스템 메시지로 알립니다
+    for (const e of rs.list()) { const was = heardRole.get(e.id), at = stampOf(e); if (was === at) continue; heardRole.set(e.id, at); const a = personOf(e.to); if (e.x === NONE || !a || !X.me()?.since || Math.abs(Date.now() - at) > 12e4) continue; (e.to === myUid ? t => X.line('', t) : X.announce)(given(clean(e.n, 8), a.name, clean(e.x, 10))); }
+  }
+  // 받은 사람에게는 확인할 때까지 창으로 알립니다. 다른 창이나 게임 중이면 끝난 뒤에 뜹니다
+  setInterval(() => { if (!rs || !X.me()?.since || veil || G || ask || photo || pad) return; const e = rs.list().find(e => e.to === myUid); if (!e || e.x === NONE || rs.owner || store.get('roleSeen.' + location.hash, 0) >= stampOf(e)) return; const b = el('div', 'box'), p = el('p', 'given', `${clean(e.n, 8)}님이 “${clean(e.x, 10)}” 역할을 부여했습니다`); b.append(el('h2', '', '새 역할'), p, btns(btn('go', '확인', () => { store.set('roleSeen.' + location.hash, stampOf(e)); shut(); }))); show(b); }, 700);
   const HAMMER = '<rect x="3.500" y="4" width="11" height="7" rx="1.500" transform="rotate(-20 9 7.500)"/><path d="M6 4.500l2.300 6.500M11.300 2.700l2.300 6.500M11 10.800 16.500 21"/>';
   function actions(a) { who(a); whoEl.replaceChildren(); const b = btn('', null, () => { closeWho(); X.bonk(a); }), i = el('span', 'ic glass'); i.append(svg(HAMMER)); b.append(i, '뿅망치'); whoEl.append(b); }
   function place(ok, tag) { // 머리 위를 따라다닙니다
@@ -45,7 +61,7 @@ export function makeSocial(X) {
   const time = t => new Date(t).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
   function profile(a) {
     const b = el('div', 'box pf'), c = el('canvas'), h = el('h2'), d = el('dl'), r = a === X.me() ? rec() : (Array.isArray(a.rec) ? a.rec : []).slice(0, 3).map(v => Math.max(0, v | 0)); X.shot(a, c); h.append(nameEl(a));
-    const rows = [['성별', X.gender(a)], ['지금 있는 곳', X.zoneOf(a) === 'in' ? '집 안' : '집 앞'], ['입장한 시각', a.since > 1e12 ? time(a.since) : '방금'], ['미니게임', `${r[0] || 0}승 ${r[1] || 0}패 ${r[2] || 0}무`]]; if (a.bot) rows.unshift(['역할', '테스트 친구']); if (a.crown) rows.unshift(['역할', '서버장']);
+    const rows = [['성별', X.gender(a)], ['지금 있는 곳', X.zoneOf(a) === 'in' ? '집 안' : '집 앞'], ['입장한 시각', a.since > 1e12 ? time(a.since) : '방금'], ['미니게임', `${r[0] || 0}승 ${r[1] || 0}패 ${r[2] || 0}무`]]; const role = roleOf(a); if (role) rows.unshift(['역할', role]); else if (a.bot) rows.unshift(['역할', '테스트 친구']); if (a.crown) rows.unshift(['역할', '서버장']);
     for (const [k, v] of rows) { const q = el('dd'); q.append(v); d.append(el('dt', '', k), q); } const pv = el('div', 'pv'); pv.append(c); b.append(pv, h);
     // 한마디는 캐릭터 옆 말풍선에 나옵니다. 본인은 말풍선을 누르면 다시 고칩니다
     if (a === X.me()) {
@@ -201,5 +217,5 @@ export function makeSocial(X) {
   };
   addEventListener('keydown', e => { if (photo && /^Arrow(Left|Right)$/.test(e.key)) photo.move(e.key === 'ArrowLeft' ? -1 : 1); if (e.key === 'Escape') { if (photo) closePhoto(); else if (pad) closePad(); else if (menu) closeMenu(); else if (panel) closeBook(); else if (veil && !G && !ask) shut(); closeWho(); } });
 
-  return { openBook: () => { if (!panel) $('bbook').click(); }, who, closeWho, at: () => target, place, heard, gone, rec, say, open: () => !!(panel || veil), my: () => X.my, book(b, my) { bk = b; X.my = my; b.on(() => draw()); } };
+  return { openBook: () => { if (!panel) $('bbook').click(); }, who, closeWho, at: () => target, place, heard, gone, rec, say, open: () => !!(panel || veil), my: () => X.my, book(b, my, r, uid) { bk = b; X.my = my; b.on(() => draw()); rs = r; myUid = uid; r.on(rolesChanged); } };
 }

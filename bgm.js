@@ -34,7 +34,7 @@ export function makeBgm({ holder, state }) {
     }); };
     const s = document.createElement('script'); s.src = 'https://open.spotify.com/embed/iframe-api/v1'; s.async = true; s.onerror = () => { load.done = false; holder.textContent = '노래를 불러오지 못했어요'; }; document.head.append(s);
   }
-  function on() { want = true; load(); c?.play(); }
+  function on() { want = true; load(); c?.resume(); } // 껐다 켜면 멈춘 곡을 멈춘 곳부터 이어서 틉니다
   function off() { want = false; c?.pause(); playing = false; tell(); }
   function song(k) { i = k; queue = queue.filter(q => q !== k); last = 0; tell(); if (!c) return on(); want = true; c.loadUri(uri(k)); c.play(); clearTimeout(asked); asked = setTimeout(() => { if (want && !playing) c.play(); }, 900); }
   return { load, on, off, song, get playing() { return playing; }, get want() { return want; } };

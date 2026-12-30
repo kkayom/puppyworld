@@ -61,7 +61,7 @@ export function makeSocial(X) {
   const time = t => new Date(t).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
   function profile(a) {
     const b = el('div', 'box pf'), c = el('canvas'), h = el('h2'), d = el('dl'), r = a === X.me() ? rec() : (Array.isArray(a.rec) ? a.rec : []).slice(0, 3).map(v => Math.max(0, v | 0)); X.shot(a, c); h.append(nameEl(a));
-    const rows = [['성별', X.gender(a)], ['지금 있는 곳', X.zoneOf(a) === 'in' ? '집 안' : '집 앞'], ['입장한 시각', a.since > 1e12 ? time(a.since) : '방금'], ['미니게임', `${r[0] || 0}승 ${r[1] || 0}패 ${r[2] || 0}무`]]; const role = roleOf(a); if (role) rows.unshift(['역할', role]); else if (a.bot) rows.unshift(['역할', '테스트 친구']); if (a.crown) rows.unshift(['역할', '서버장']);
+    const rows = [['성별', X.gender(a)], ['지금 있는 곳', X.zoneOf(a) === 'in' ? '집 안' : '집 앞'], ['입장한 시각', a.since > 1e12 ? time(a.since) : '방금'], ['미니게임', `${r[0] || 0}승 ${r[1] || 0}패 ${r[2] || 0}무`]]; const role = roleOf(a); const label = role || (a.bot ? '테스트 친구' : ''); if (rs?.owner && a !== X.me()) { const q = btn('edit', label || '역할 주기', () => editRole(a)); q.append(svg('<path d="M14.500 5.500l4 4L9 19l-5 1 1-5z"/>')); q.setAttribute('aria-label', `역할 바꾸기${label ? `: ${label}` : ''}`); rows.unshift(['역할', q]); } else if (label) rows.unshift(['역할', label]); if (a.crown) rows.unshift(['역할', '서버장']);
     for (const [k, v] of rows) { const q = el('dd'); q.append(v); d.append(el('dt', '', k), q); } const pv = el('div', 'pv'); pv.append(c); b.append(pv, h);
     // 한마디는 캐릭터 옆 말풍선에 나옵니다. 본인은 말풍선을 누르면 다시 고칩니다
     if (a === X.me()) {

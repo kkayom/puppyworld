@@ -49,7 +49,7 @@ button:focus{outline:0}[data-tab] button:focus-visible,input:focus-visible{outli
 .ic{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;flex:none}
 .ic:active{scale:.93}.ic svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .ic.on{background:var(--pink);color:#fff}
-#toast{position:absolute;left:0;right:0;top:calc(74px + var(--st));display:grid;justify-items:center;gap:8px;pointer-events:none}
+#toast{position:fixed;z-index:28;left:0;right:0;top:calc(74px + var(--st));display:grid;justify-items:center;gap:8px;pointer-events:none}
 #toast div{padding:10px 18px;border-radius:22px;font:14px/1.35 var(--px);animation:pop .4s cubic-bezier(.2,1.5,.4,1);transition:opacity .4s,translate .4s;max-width:88vw;text-align:center}
 #toast .bye{opacity:0;translate:0 -10px}
 @keyframes pop{from{opacity:0;transform:translateY(-16px) scale(.9)}}
@@ -57,7 +57,7 @@ button:focus{outline:0}[data-tab] button:focus-visible,input:focus-visible{outli
 /* 말풍선, 이름 */
 #tags{position:fixed;inset:0;z-index:5;pointer-events:none;overflow:hidden}
 .tag{position:absolute;left:0;top:0;width:0;height:0;will-change:transform}
-.nm{position:absolute;transform:translate(-50%,5px);font:12px/1 var(--px);color:#fff;white-space:nowrap;text-shadow:0 0 3px #40313a,0 1px 2px #40313a,0 0 6px rgba(64,49,58,.6)}
+.nm{position:absolute;transform:translate(-50%,0);font:12px/1 var(--px);color:#fff;white-space:nowrap;text-shadow:0 0 3px #40313a,0 1px 2px #40313a,0 0 6px rgba(64,49,58,.6)}
 .top{position:absolute;bottom:0;left:0;transform:translate(-50%,0);display:flex;flex-direction:column;align-items:center;gap:6px;width:max-content;max-width:230px}
 .bub{position:relative;padding:9px 15px;border-radius:21px;font-size:15px;line-height:1.35;overflow-wrap:anywhere;animation:bub .34s cubic-bezier(.2,1.5,.4,1);transition:opacity .8s,transform .8s;color:#2d2228;text-shadow:0 0 6px rgba(255,255,255,.7)}
 .bub:last-child::after{content:"";position:absolute;left:50%;bottom:-7px;width:12px;height:12px;margin-left:-6px;border-radius:0 0 5px 0;rotate:45deg;background:rgba(255,255,255,.55);border:solid rgba(255,255,255,.8);border-width:0 1px 1px 0}
@@ -103,8 +103,8 @@ button:focus{outline:0}[data-tab] button:focus-visible,input:focus-visible{outli
 #add{padding:0 16px}#add label{display:flex;align-items:center;gap:10px;min-height:46px;font-size:15px}#add label span{width:64px}#add label{position:relative}#add input[type=file]{position:absolute;inset:0;opacity:0;width:100%}#add em{font-style:normal;display:flex;align-items:center}#add label:focus-within em{outline:3px solid var(--pink)}#add input[type=text]{flex:1;height:42px;border-radius:14px;border:0;padding:0 12px;font-size:16px;user-select:text;-webkit-user-select:text}
 #iris{position:fixed;inset:0;z-index:30;pointer-events:none;background:#fff;opacity:0;transition:opacity .28s}#iris.on{opacity:1}
 </style>
-<link rel="stylesheet" href="./social.css?v=c7ba47e8a7">
-<script type="importmap">{"imports":{"three":"./three.js?v=08fd7545d1","./BufferGeometryUtils.js":"./BufferGeometryUtils.js?v=c25b7930e5","./RoundedBoxGeometry.js":"./RoundedBoxGeometry.js?v=d20aeaf707","./avatar.js":"./avatar.js?v=31d8df0168","./bgm.js":"./bgm.js?v=42776d33aa","./bot.js":"./bot.js?v=5204c12640","./doodle.js":"./doodle.js?v=d8d4846c7f","./items.js":"./items.js?v=d73a343d40","./main.js":"./main.js?v=8b59ce9e98","./mqtt.js":"./mqtt.js?v=a40456086c","./online.js":"./online.js?v=5b3e22cfe5","./pets.js":"./pets.js?v=0b7bde4c33","./pixel.js":"./pixel.js?v=0243a1970b","./pow.js":"./pow.js?v=7ee89e171a","./sky.js":"./sky.js?v=bf13e2feae","./social.js":"./social.js?v=71199b8e1d","./sound.js":"./sound.js?v=b4caa39f1d","./three.js":"./three.js?v=08fd7545d1","./tune.js":"./tune.js?v=63b94a74ba","./twinkle.js":"./twinkle.js?v=27d5431b5f","./updates.js":"./updates.js?v=f324307d92","./word.js":"./word.js?v=50fb27def7","./world.js":"./world.js?v=22f07a74df"}}</script>
+<link rel="stylesheet" href="./social.css?v=afd1a1f533">
+<script type="importmap">{"imports":{"three":"./three.js?v=08fd7545d1","./BufferGeometryUtils.js":"./BufferGeometryUtils.js?v=c25b7930e5","./RoundedBoxGeometry.js":"./RoundedBoxGeometry.js?v=d20aeaf707","./avatar.js":"./avatar.js?v=31d8df0168","./bgm.js":"./bgm.js?v=42776d33aa","./bot.js":"./bot.js?v=5204c12640","./doodle.js":"./doodle.js?v=d8d4846c7f","./items.js":"./items.js?v=d73a343d40","./main.js":"./main.js?v=b5ba8765f9","./mqtt.js":"./mqtt.js?v=a40456086c","./online.js":"./online.js?v=5b3e22cfe5","./pets.js":"./pets.js?v=0b7bde4c33","./pixel.js":"./pixel.js?v=0243a1970b","./pow.js":"./pow.js?v=7ee89e171a","./sky.js":"./sky.js?v=8dad3756e0","./social.js":"./social.js?v=91471f50c7","./sound.js":"./sound.js?v=b4caa39f1d","./three.js":"./three.js?v=08fd7545d1","./tune.js":"./tune.js?v=63b94a74ba","./twinkle.js":"./twinkle.js?v=27d5431b5f","./updates.js":"./updates.js?v=4e92543ec1","./word.js":"./word.js?v=50fb27def7","./world.js":"./world.js?v=22f07a74df"}}</script>
 </head>
 <body>
 <canvas id="gl" aria-label="퍼피월드 게임 화면"></canvas>
@@ -139,8 +139,8 @@ button:focus{outline:0}[data-tab] button:focus-visible,input:focus-visible{outli
     <button class="ic glass" id="bbook" aria-label="방명록"><svg viewBox="0 0 24 24"><path d="M5 4.500h11.500a2.500 2.500 0 0 1 2.500 2.500v12.500H7.500A2.500 2.500 0 0 1 5 17zM5 17a2.500 2.500 0 0 1 2.500-2.500H19M9 8h6"/></svg><i hidden></i></button><div id="people" class="glass" hidden></div></div>
   <div id="tools">
     <button class="ic glass" id="bsnd" aria-label="노래 켜기"><span class="eq"><i></i><i></i><i></i><i></i></span><span class="now" aria-hidden="true"><span></span></span></button>
-    <button class="ic glass" id="bmore" aria-label="메뉴" aria-expanded="false"><svg viewBox="0 0 24 24"><path class="l1" d="M5 7.500h14"/><path class="l2" d="M5 12h14"/><path class="l3" d="M5 16.500h14"/></svg></button>
-    <div id="more"><button class="ic glass" id="binv" aria-label="공유하기"><svg viewBox="0 0 24 24"><path d="M12 14.500V3.500M8 7.200l4-3.700 4 3.700M7.500 10.500H5.500v10h13v-10h-2"/></svg><span>공유</span></button><button class="ic glass" id="bfur" aria-label="배치하기"><svg viewBox="0 0 24 24"><rect x="8.500" y="8.500" width="7" height="7" rx="1.800"/><path d="M12 5.500V2.500M10 4l2-2 2 2M12 18.500v3M10 20l2 2 2-2M5.500 12h-3M4 10l-2 2 2 2M18.500 12h3M20 10l2 2-2 2"/></svg><span>배치</span></button></div>
+    <button class="ic glass" id="bmore" aria-label="메뉴" aria-expanded="false"><svg viewBox="0 0 24 24"><path class="l1" d="M5 7.500h14M5 12h14M5 16.500h14"/><path class="l2" d="M6.500 6.500l11 11M17.500 6.500l-11 11"/></svg></button>
+    <div id="more"><button class="ic glass" id="binv" aria-label="공유하기"><svg viewBox="0 0 24 24"><path d="M12 14.500V3.500M8 7.200l4-3.700 4 3.700M7.500 10.500H5.500v10h13v-10h-2"/></svg></button><button class="ic glass" id="bfur" aria-label="배치하기"><svg viewBox="0 0 24 24"><rect x="8.500" y="8.500" width="7" height="7" rx="1.800"/><path d="M12 5.500V2.500M10 4l2-2 2 2M12 18.500v3M10 20l2 2 2-2M5.500 12h-3M4 10l-2 2 2 2M18.500 12h3M20 10l2 2-2 2"/></svg></button><button class="ic glass" id="bstar" aria-label="다른 별로 가기"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5.500"/><path d="M7 14.300c-2.600 1.700-4.200 3.300-3.700 4.200.8 1.400 5.300-.3 10-3.100s7.900-6 7.100-7.300c-.5-.9-2.500-.5-5 .5"/></svg></button></div>
   </div>
   <button class="ic glass lit" id="blamp" hidden aria-label="방 불 끄기"><svg viewBox="0 0 24 24"><path d="M9 17.500c0-2.300-3-3.600-3-7.500a6 6 0 0 1 12 0c0 3.900-3 5.200-3 7.500zM9.500 20.500h5"/></svg></button>
   <div id="sndp" class="glass" role="group" aria-label="소리">
@@ -150,7 +150,6 @@ button:focus{outline:0}[data-tab] button:focus-visible,input:focus-visible{outli
     <form id="ytform"><input id="ytq" autocomplete="off" enterkeyhint="search" placeholder="유튜브 검색 또는 링크" aria-label="유튜브 검색 또는 링크 붙여넣기"><button aria-label="찾기"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M15.500 15.500 20 20"/></svg></button></form>
     <div id="songs"></div>
   </div>
-  <div id="toast" aria-live="polite"></div>
   <div id="stick" class="glass" aria-hidden="true"><i></i></div>
   <div id="log" class="glass" hidden></div>
   <div id="emos" class="glass" hidden></div>
@@ -177,6 +176,7 @@ button:focus{outline:0}[data-tab] button:focus-visible,input:focus-visible{outli
   <div class="row" id="wtab"></div>
   <div id="wbody"></div>
 </div>
+<div id="toast" aria-live="polite"></div>
 <div id="holdr" aria-hidden="true"><svg viewBox="0 0 96 96"><circle cx="48" cy="48" r="42"/><circle class="p" cx="48" cy="48" r="42"/></svg></div>
 <div id="orb" hidden>
   <button id="srot" aria-label="돌리기"><svg viewBox="0 0 24 24"><path d="M19.500 12a7.500 7.500 0 1 1-2.400-5.500M19.800 3.500v4.300h-4.300"/></svg></button>
@@ -205,6 +205,6 @@ button:focus{outline:0}[data-tab] button:focus-visible,input:focus-visible{outli
 })();
 </script>
 <script type="module" src="./online.js?v=5b3e22cfe5"></script>
-<script type="module" src="./main.js?v=8b59ce9e98"></script>
+<script type="module" src="./main.js?v=b5ba8765f9"></script>
 </body>
 </html>

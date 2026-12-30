@@ -4,16 +4,16 @@ import { mergeGeometries } from './BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from './RoundedBoxGeometry.js';
 
 const texCache = {};
-// 아이폰(사파리 계열)은 추적 방지 때문에 코드로 그린 그림에 알록달록한 점을 섞습니다. 넓게 깔리는 그림은 bake.py로 미리 구워 둔 파일로 바꿔 끼웁니다
-const BAKED = new Set(['floor', 'grass', 'p1', 'p2']), baking = self.PUPPY_BAKE;
-function baked(name, t) { if (baking) { baking[name] = t.image; return; } const i = new Image(); i.onload = () => { t.image = i; t.needsUpdate = true; }; i.src = `./tex/${name}.webp?v=1`; }
+// 아이폰(사파리 계열)은 추적 방지 때문에 코드로 그린 그림에 알록달록한 점을 섞습니다. 그래서 모든 그림을 bake.py로 미리 구워 둔 파일로 바꿔 끼웁니다
+const baking = self.PUPPY_BAKE;
+export function baked(name, t) { name = name.replace(/\W/g, ''); if (baking) { baking[name] = t.image; return; } const i = new Image(); i.onload = () => { t.image = i; t.needsUpdate = true; }; i.src = `./tex/${name}.webp?v=2`; }
 export function canvasTex(key, w, h, draw, rep) {
   if (texCache[key]) return texCache[key];
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   draw(c.getContext('2d'), w, h);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
-  if (BAKED.has(key)) baked(key, t);
+  baked(key, t);
   if (rep) t.repeat.set(rep[0], rep[1]);
   return texCache[key] = t;
 }

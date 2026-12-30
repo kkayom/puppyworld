@@ -1,6 +1,6 @@
 // 집 앞 마당과 집 안
 import * as THREE from 'three';
-import { Build, canvasTex, clock, stroke, mat } from './items.js';
+import { Build, baked, canvasTex, clock, stroke, mat } from './items.js';
 export const ROOM = 4, DOORZ = -2.3, HOUSE = { x: 4, z0: -9.6, z1: -4.5 }, YARD = { x: 11, z0: -9.5, z1: 10 };
 const W = '#fbf3e4', O = '#f2ae72', BR = '#c17a48';
 const lam = o => new THREE.MeshLambertMaterial(o);
@@ -49,13 +49,14 @@ export function makeInside() {
   // 실제 시각을 가리키는 벽시계
   const hands = [.13, .19].map((l, i) => { const m = new THREE.Mesh(new THREE.BoxGeometry(i ? .018 : .026, l, .012).translate(0, l / 2 - .02, 0), new THREE.MeshBasicMaterial({ color: '#5a3a38' })); m.position.set(-1.1, 2.05, .105 + i * .01); walls[0].add(m); return m; });
   // 창에서 들어온 빛과 벽 가까운 그늘
-  const lightTex = (draw, blend) => { const c = document.createElement('canvas'); c.width = c.height = 256; draw(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(R * 2, R * 2), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, blending: blend })); m.rotation.x = -Math.PI / 2; g.add(m); return m; };
+  const lightTex = (draw, blend) => { const c = document.createElement('canvas'); c.width = c.height = 256; draw(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; baked('rug' + rugs++, t); const m = new THREE.Mesh(new THREE.PlaneGeometry(R * 2, R * 2), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, blending: blend })); m.rotation.x = -Math.PI / 2; g.add(m); return m; };
   lightTex(c => { for (const [x0, y0, x1, y1] of [[0, 0, 40, 0], [256, 0, 216, 0], [0, 0, 0, 40], [0, 256, 0, 216]]) { const q = c.createLinearGradient(x0, y0, x1, y1); q.addColorStop(0, 'rgba(90,30,20,.42)'); q.addColorStop(1, 'rgba(90,30,20,0)'); c.fillStyle = q; c.fillRect(0, 0, 256, 256); } }, THREE.NormalBlending).position.y = .006;
   const beam = lightTex(c => { c.filter = 'blur(3px)'; c.fillStyle = '#ffcf83'; for (let i = 0; i < 2; i++) for (let k = 0; k < 7; k++) { const y = 62 + k * 13, x = 104 + i * 54 + k * 7; c.globalAlpha = .34 - k * .03; c.beginPath(); c.moveTo(x, y); c.lineTo(x + 46, y); c.lineTo(x + 50, y + 8); c.lineTo(x + 4, y + 8); c.fill(); } }, THREE.AdditiveBlending); beam.position.y = .009;
   g.userData.walls = walls; g.userData.beam = beam; g.userData.tick = t => { const d = new Date(), mi = d.getMinutes() + d.getSeconds() / 60; hands[0].rotation.z = -(d.getHours() % 12 + mi / 60) * .5236; hands[1].rotation.z = -mi * .10472; beam.material.opacity = .85 + Math.sin(t * .7) * .12; };
   return g;
 }
 
+let rugs = 0;
 // ---------- 하늘에 떠 있는 섬 ----------
 const LAND = { z: .75, x: 15.4, d: 13.8 }, wob = a => Math.sin(a * 3 + 1) * .16 + Math.sin(a * 5 + 2.2) * .14 + Math.sin(a * 11) * .07;
 export const rim = a => (Math.abs(Math.sin(a) / LAND.x) ** 3.4 + Math.abs(Math.cos(a) / LAND.d) ** 3.4) ** (-1 / 3.4) + wob(a); // 가운데에서 본 방향마다 섬 끝까지의 거리

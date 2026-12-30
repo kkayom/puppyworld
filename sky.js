@@ -13,6 +13,8 @@ const T = {
 const mix = (a, b, k) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString();
 const raw = c => { const k = new THREE.Color().setStyle(c, THREE.LinearSRGBColorSpace); return [k.r, k.g, k.b]; };
 
+// 세로로 물드는 배경. 그림판을 거치지 않고 색을 바로 계산합니다
+const bgs = {}; function shade(key, stops) { if (bgs[key]) return bgs[key]; const H = 256, d = new Uint8Array(H * 4), C = stops.map(([p, c]) => [p, [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16))]); for (let i = 0; i < H; i++) { const y = 1 - (i + .5) / H; let j = 0; while (j < C.length - 2 && y > C[j + 1][0]) j++; const [a, A] = C[j], [b, B] = C[j + 1], k = Math.min(1, Math.max(0, (y - a) / (b - a || 1))); for (let q = 0; q < 3; q++) d[i * 4 + q] = Math.round(A[q] + (B[q] - A[q]) * k); d[i * 4 + 3] = 255; } const t = new THREE.DataTexture(d, 1, H); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return bgs[key] = t; }
 export function makeSky(scene, hemi, sun, zones) {
   const out = new THREE.Group(), lin = f => new THREE.Color(f); scene.add(out);
   const fog = new THREE.Fog('#c9ecff', 34, 75), room = new THREE.PointLight('#ffc98a', 0, 0, 1.7), post = new THREE.PointLight('#ffd28a', 0, 9, 1.7); scene.add(room, post);
@@ -66,7 +68,7 @@ export function makeSky(scene, hemi, sun, zones) {
       const gray = { dawn: '#8d92b8', day: '#a9bac7', dusk: '#b28f95', night: '#2a3358' }[env.t], haze = { dawn: '#dcd3ea', day: '#eef3f1', dusk: '#ffd3b4', night: '#5a68a0' }[env.t], g = { rain: .5, snow: .45, petal: 0 }[w] || 0, to = w === 'snow' ? mix(gray, '#ffffff', env.t === 'night' ? .1 : .45) : gray;
       let sky = I ? d.room : d.sky.map(c => mix(c, to, g)); if (!I && w === 'petal') sky = sky.map(c => mix(c, '#ffc9d8', .16)); if (!I && f) sky = [mix(sky[0], haze, .22), mix(sky[1], haze, .5), mix(sky[2], haze, .8)]; const fc = f ? mix(mix(d.fog, to, g), haze, .75) : mix(d.fog, to, g);
       ['a', 'b', 'c'].forEach((k, i) => dome.material.uniforms[k].value.setRGB(...raw(sky[i])));
-      scene.background = canvasTex('bg' + (I ? 'in' + env.t : env.t + w + f), 4, 256, (c, W0, h) => { const l = c.createLinearGradient(0, 0, 0, h); l.addColorStop(0, sky[0]); l.addColorStop(.45, sky[1]); l.addColorStop(I ? 1 : .6, sky[2]); l.addColorStop(1, sky[2]); c.fillStyle = l; c.fillRect(0, 0, W0, h); });
+      scene.background = shade((I ? 'in' + env.t : env.t + w + f), [[0, sky[0]], [.45, sky[1]], [I ? 1 : .6, sky[2]], [1.001, sky[2]]]);
       const range = range0 = f ? [7, 46] : w === 'rain' ? [24, 68] : w === 'snow' ? [20, 60] : [38, 95]; fog.color.set(fc); fog.near = range[0]; fog.far = range[1]; scene.fog = I ? null : fog;
       const ks = I ? (w === 'rain' ? .7 : 1) : ({ rain: .5, snow: .6 }[w] ?? 1) * (f ? .8 : 1), kh = I ? 1 : ({ rain: .92, snow: 1.02 }[w] ?? 1) * (f ? 1.05 : 1);
       hemi.color.set(q.hemi[0]); hemi.groundColor.set(q.hemi[1]); hemi.intensity = q.hemi[2] * kh * (I && !light ? { dawn: .56, day: .6, dusk: .52, night: .62 }[env.t] : 1); if (I && !light) hemi.color.lerp(lin(env.t === 'dusk' ? '#c98fa0' : '#8296d8'), .45); sun.color.set(q.sun[0]); sun.intensity = q.sun[1] * ks; if (I) sun.position.set(env.t === 'dusk' ? -4 : 3, 13, 1.2); else sun.position.set(...d.sun.slice(2));

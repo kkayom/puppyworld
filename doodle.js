@@ -8,7 +8,9 @@ export function pack(d) { const r = []; for (let i = 0; i < N;) { let n = 1; whi
 export function unpack(s) { const d = new Uint8Array(N); try { const u = atob(s.slice(1).replace(/-/g, '+').replace(/_/g, '/')); let k = 0; for (let i = 0; i < u.length && k < N; i++) { const v = u.charCodeAt(i); if (s[0] === 'a') for (let n = (v >> 4) + 1; n-- && k < N;) d[k++] = v & 15; else { d[k++] = v & 15; if (k < N) d[k++] = v >> 4; } } } catch {} return d; }
 const paint = (c, d) => { const g = c.getContext('2d'), m = g.createImageData(W, H); for (let i = 0; i < N; i++) { const [r, q, b] = RGB[d[i]]; m.data.set([r, q, b, 255], i * 4); } g.putImageData(m, 0, 0); };
 const urls = new Map();
-export function picture(s) { if (!urls.has(s)) { if (urls.size > 200) urls.clear(); const c = document.createElement('canvas'); c.width = W; c.height = H; paint(c, unpack(s)); urls.set(s, c.toDataURL()); } const i = new Image(W, H); i.src = urls.get(s); i.alt = '방명록 그림'; i.draggable = false; i.className = 'dood'; return i; }
+// 그림판에서 읽어내면 아이폰이 점을 섞으므로, 16색 BMP 파일을 직접 만듭니다
+function bmp(d) { const row = Math.ceil(W / 8) * 4, off = 54 + 64, u = new Uint8Array(off + row * H), v = new DataView(u.buffer); u[0] = 66; u[1] = 77; v.setUint32(2, u.length, true); v.setUint32(10, off, true); v.setUint32(14, 40, true); v.setInt32(18, W, true); v.setInt32(22, H, true); v.setUint16(26, 1, true); v.setUint16(28, 4, true); v.setUint32(34, row * H, true); v.setUint32(46, 16, true); RGB.forEach(([r, g, b], i) => u.set([b, g, r, 0], 54 + i * 4)); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) u[off + (H - 1 - y) * row + (x >> 1)] |= d[y * W + x] << (x % 2 ? 0 : 4); let s = ''; for (const q of u) s += String.fromCharCode(q); return 'data:image/bmp;base64,' + btoa(s); }
+export function picture(s) { if (!urls.has(s)) { if (urls.size > 200) urls.clear(); urls.set(s, bmp(unpack(s))); } const i = new Image(W, H); i.src = urls.get(s); i.alt = '방명록 그림'; i.draggable = false; i.className = 'dood'; return i; }
 
 let draft = null; // 그리다 닫아도 이어서 그릴 수 있습니다
 export function makePad({ el, btn, svg, toast, send, close }) {

@@ -1,6 +1,6 @@
 // 퍼피월드: 화면, 조작, 채팅, 꾸미기, 함께 접속
 import * as THREE from 'three';
-import { ITEMS, DEFAULTS, makeItem, clock, canvasTex } from './items.js';
+import { wind, ITEMS, DEFAULTS, makeItem, clock, canvasTex } from './items.js';
 import { Avatar, loadAvatars, useRenderer, tex, EXPR, PARTS, CW, CH } from './avatar.js';
 import { makeInside, makeOutside, ROOM, DOORZ, HOUSE, YARD } from './world.js';
 import { makeSky, okEnv, TIMES, WEATHERS } from './sky.js';
@@ -29,9 +29,12 @@ for (const z of ['in', 'out']) { zones[z].add(layers[z]); scene.add(zones[z]); }
 let zone = 'out', mode = 'load'; // mode: load, start, play, furn, ward
 const sky = makeSky(scene, hemi, sun, zones); let env = okEnv();
 const wet = () => snd.rain(env.w === 'rain' && mode !== 'load' && mode !== 'start' ? 1 : 0, zone === 'in');
-const applySky = () => { wet(); sky.apply(env, zone, items.out.filter(i => i.id === 'lamp')); renderer.shadowMap.needsUpdate = true; };
+// 방 전등: 누구나 켜고 끌 수 있습니다. 누른 횟수 n이 큰 쪽이 지금 상태입니다
+const lamp = { n: 0, on: true }, showLamp = () => { const b = $('blamp'); b.classList.toggle('lit', lamp.on); b.setAttribute('aria-label', lamp.on ? '방 불 끄기' : '방 불 켜기'); b.setAttribute('aria-pressed', lamp.on); };
+const setLamp = (n, on) => { lamp.n = n; lamp.on = on; showLamp(); applySky(); };
+const applySky = () => { wet(); sky.apply(env, zone, items.out.filter(i => i.id === 'lamp'), lamp.on); renderer.shadowMap.needsUpdate = true; };
 function setZone(z) {
-  zone = z; zones.in.visible = z === 'in'; zones.out.visible = z === 'out';
+  zone = z; wind.value = z === 'in' ? 0 : 1; $('blamp').hidden = z !== 'in'; zones.in.visible = z === 'in'; zones.out.visible = z === 'out';
   const s = z === 'in' ? 7 : 15, c = sun.shadow.camera; c.left = c.bottom = -s; c.right = c.top = s; c.near = 1; c.far = 60; c.updateProjectionMatrix();
   applySky(); where();
 }
@@ -375,7 +378,8 @@ const WHY = { wait: '친구들과 연결하는 중이에요', on: '연결됐어�
 function peer(p) {
   const s = p.presence || {}; if (p.sameTab) return; social.heard(p.peer, s); if (p.peer !== BOT) bgm.hear(p.peer, s.bg); const n = clean(s.n, 8); let a = others.get(p.peer); if (!n) return;
   if (!a) { a = new Avatar(true); a.obj.visible = false; a.seen = { ms: 0, ac: 0, em: 0, hm: num(s.hm?.[0]) }; for (const [i] of Array.isArray(s.ms) ? s.ms : []) a.seen.ms = Math.max(a.seen.ms, num(i)); a.seen.ac = num(s.ac?.[0]); a.seen.em = num(s.em?.[0]); a.first = true; a.peer = p.peer; a.bot = p.peer === BOT; a.crown = !!p.owner; naming(a, n); scene.add(a.obj); others.set(p.peer, a); if (enteredAt) { if (performance.now() - enteredAt > 3500) { announce(`${n}님이 입장했습니다`); snd.play('enter', .6); } else line('', `${n}님이 함께 있어요`); } where(); }
-  if (a.name !== n || a.crown !== !!p.owner) { a.crown = !!p.owner; naming(a, n); } a.since = num(s.t0); a.rec = s.rec; a.mo = clean(s.mo, 20); a.md = String(s.md || '');
+  if (a.name !== n || a.crown !== !!p.owner) { a.crown = !!p.owner; naming(a, n); } if (Array.isArray(s.lt) && Number.isInteger(s.lt[0]) && s.lt[0] < 1e6 && (s.lt[0] > lamp.n || s.lt[0] === lamp.n && !s.lt[1] && lamp.on)) { setLamp(s.lt[0], !!s.lt[1]); if (S.n) net.send({ lt: [lamp.n, lamp.on ? 1 : 0] }); }
+  a.since = num(s.t0); a.rec = s.rec; a.mo = clean(s.mo, 20); a.md = String(s.md || '');
   if (num(s.pt?.[0]) > (a.seen.pt ?? 1e9)) love(s.pt[1]); a.seen.pt = num(s.pt?.[0]);
   const k = JSON.stringify(s.k ?? {}); if (k !== a.k) { a.k = k; a.look(okLook(s.k)); }
   a.zone = s.z === 'in' ? 'in' : 'out'; if (Array.isArray(s.p)) { const B = a.zone === 'in' ? ROOM : 12; a.to = [clamp(num(s.p[0]), -B, B), clamp(num(s.p[1]), -B, B), num(s.p[2]), clamp(num(s.p[3]), 0, 4)]; if (a.first) { a.pos.set(a.to[0], 0, a.to[1]); a.h = a.to[2]; a.first = false; } }
@@ -392,7 +396,8 @@ async function connect() {
   c.use('room').then(r => { room = r; if (!r) return setLink('off'); r.onConnection(on => { clearTimeout(dropT); if (on) setLink('on'); else if (link === 'on') dropT = setTimeout(() => setLink('wait'), 2500); }, () => setLink('off')); r.onPeers(ch => { ch.joined.forEach(peer); ch.updated.forEach(peer); ch.left.forEach(gone); }, () => { for (const k of [...others.keys()]) gone({ peer: k }); }); if (S.n) join(); });
 }
 async function mineLook() { if (!db || !uid || localStorage.getItem('puppy.look')) return; const s = await db.doc(`data/users/${uid}/look`).get().catch(() => null); if (s?.exists && !S.n) { const v = s.data(); look = okLook(v.look); dress(); drawFaces(); if (!$('nick').value) $('nick').value = clean(v.name, 8); } }
-const join = () => net.send({ n: S.n, k: { ...look }, z: zone, p: [me.pos.x, me.pos.z, 0, 0], ms: S.ms, t0: Date.now(), rec: social.rec(), mo: clean(store.get('mo', ''), 20), md: social.mood() });
+const join = () => net.send({ n: S.n, k: { ...look }, z: zone, p: [me.pos.x, me.pos.z, 0, 0], ms: S.ms, t0: Date.now(), rec: social.rec(), mo: clean(store.get('mo', ''), 20), md: social.mood(), lt: [lamp.n, lamp.on ? 1 : 0] });
+$('blamp').onclick = () => { setLamp(lamp.n + 1, !lamp.on); snd.play('click'); net.send({ lt: [lamp.n, lamp.on ? 1 : 0] }); };
 function where() { const w = $('where'), n = real().length + 1; w.dataset.s = link; w.textContent = link === 'on' ? n + '명' : link === 'off' ? '혼자' : '연결 중'; w.setAttribute('aria-label', `이 서버에 ${n}명 접속 중`); if (!$('people').hidden) people(true); }
 // 인원을 누르면 접속 중인 닉네임이 나옵니다
 const people = v => { const L = $('people'); L.hidden = !v; $('where').setAttribute('aria-expanded', v); if (!v) return; const row = (a, mine) => { const p = el('p'); if (a.crown) p.append(crownIcon()); p.append(a.name); if (mine) p.append(el('small', '', '나')); return p; }; L.replaceChildren(row(me, true), ...real().sort((a, b) => b.crown - a.crown).map(a => row(a))); if (link !== 'on') L.append(el('p', 'why', WHY[link])); };

@@ -39,6 +39,8 @@ export const clock = { value: 0 };
 // 시간과 날씨: 그림 캐릭터와 외곽선처럼 조명을 받지 않는 것들에 입히는 색과 안개
 export const air = { tint: { value: new THREE.Vector3(1, 1, 1) }, fogC: { value: new THREE.Vector3(1, 1, 1) }, fogR: { value: new THREE.Vector2(34, 75) } };
 export const AIR = `uniform vec3 tint,fogC;uniform vec2 fogR;vec3 airy(vec3 c){return mix(c*tint,fogC,smoothstep(fogR.x,fogR.y,1./gl_FragCoord.w));}\n`;
+export const glow = { value: new THREE.Vector3(1, 1, 1) }; // 방 불을 끄면 달 조명도 어두워집니다
+export const wind = { value: 1 }; // 집 안에서는 바람이 없어 화분이 흔들리지 않습니다
 PAINT.bloom = PAINT.paint; const SWAY = { leaf: ['smoothstep(.25,2.2,position.y)', 1], bloom: ['smoothstep(.02,.42,position.y)', 2.1] };
 const mats = {}, WARP = { roof: 1.15, brick: .95, leaf: 1.1 };
 export function mat(kind, map) {
@@ -47,10 +49,10 @@ export function mat(kind, map) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: !map });
   const S = { leaf: .1, gloss: .5, paint: .2, wood: .22, cloth: .06, brick: .08, roof: .22 }[kind] ?? .15;
   m.onBeforeCompile = s => {
-    s.uniforms.pt = { value: t }; s.uniforms.clk = clock;
+    s.uniforms.pt = { value: t }; s.uniforms.clk = clock; s.uniforms.wind = wind;
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-attribute vec4 af;attribute vec2 buv;varying vec4 vAf;varying vec2 vB;varying vec3 vW;uniform float clk;`).replace('#include <begin_vertex>', `#include <begin_vertex>
-vAf=af;vB=buv;${SWAY[kind] ? `vec4 q0=modelMatrix*vec4(position,1.);float sw=${SWAY[kind][0]}*${SWAY[kind][1].toFixed(1)};transformed.x+=sin(clk*1.5+q0.x*.8+position.y*1.6)*.035*sw;transformed.z+=cos(clk*1.2+q0.z*.9+position.y)*.025*sw;` : ''}vW=(modelMatrix*vec4(transformed,1.)).xyz;`);
+attribute vec4 af;attribute vec2 buv;varying vec4 vAf;varying vec2 vB;varying vec3 vW;uniform float clk,wind;`).replace('#include <begin_vertex>', `#include <begin_vertex>
+vAf=af;vB=buv;${SWAY[kind] ? `vec4 q0=modelMatrix*vec4(position,1.);float sw=wind*${SWAY[kind][0]}*${SWAY[kind][1].toFixed(1)};transformed.x+=sin(clk*1.5+q0.x*.8+position.y*1.6)*.035*sw;transformed.z+=cos(clk*1.2+q0.z*.9+position.y)*.025*sw;` : ''}vW=(modelMatrix*vec4(transformed,1.)).xyz;`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 uniform sampler2D pt;varying vec4 vAf;varying vec2 vB;varying vec3 vW;`).replace('#include <color_fragment>', `#include <color_fragment>
 vec3 tx=texture2D(pt,vB).rgb;${map ? 'diffuseColor.rgb*=tx;' : 'tx=mix(vec3(' + ({ leaf: .5, roof: .52, brick: .54 }[kind] ?? .53) + '),tx,' + ({ leaf: .3, roof: .5, brick: .42, wood: .42 }[kind] ?? .4) + ');diffuseColor.rgb*=pow(tx*2.,vec3(1.6));'}
@@ -68,7 +70,7 @@ float lu=dot(outgoingLight,vec3(.3,.59,.11));outgoingLight=mix(vec3(lu),outgoing
   };
   m.customProgramCacheKey = () => kind + !!map; return mats[key] = m;
 }
-const inkMat = kind => new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { clk: clock, ...air }, vertexShader: `attribute vec3 sm;attribute vec3 color;varying vec3 vC;uniform float clk;void main(){vC=color;vec3 p=position;${kind ? `vec4 q0=modelMatrix*vec4(position,1.);float sw=${SWAY[kind][0]}*${SWAY[kind][1].toFixed(1)};p.x+=sin(clk*1.5+q0.x*.8+position.y*1.6)*.035*sw;p.z+=cos(clk*1.2+q0.z*.9+position.y)*.025*sw;` : ''}vec4 v=modelViewMatrix*vec4(p,1.);float w=clamp(-v.z*.0006,.0025,.006);v=modelViewMatrix*vec4(p+sm*w,1.);gl_Position=projectionMatrix*v;}`, fragmentShader: AIR + `varying vec3 vC;void main(){gl_FragColor=vec4(airy(pow(vC,vec3(.4545))*vec3(.74,.66,.66)),1.);}` });
+const inkMat = kind => new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { clk: clock, wind, ...air }, vertexShader: `attribute vec3 sm;attribute vec3 color;varying vec3 vC;uniform float clk,wind;void main(){vC=color;vec3 p=position;${kind ? `vec4 q0=modelMatrix*vec4(position,1.);float sw=wind*${SWAY[kind][0]}*${SWAY[kind][1].toFixed(1)};p.x+=sin(clk*1.5+q0.x*.8+position.y*1.6)*.035*sw;p.z+=cos(clk*1.2+q0.z*.9+position.y)*.025*sw;` : ''}vec4 v=modelViewMatrix*vec4(p,1.);float w=clamp(-v.z*.0006,.0025,.006);v=modelViewMatrix*vec4(p+sm*w,1.);gl_Position=projectionMatrix*v;}`, fragmentShader: AIR + `varying vec3 vC;void main(){gl_FragColor=vec4(airy(pow(vC,vec3(.4545))*vec3(.74,.66,.66)),1.);}` });
 const INK = [inkMat(), inkMat('leaf'), inkMat('bloom')];
 const WOODS = new Set(['#cf8a55', '#a4643c', '#8a5231', '#9a6440', '#a5633a', '#f0b47c', '#c17a48', '#d9b48f', '#c98555', '#a5714c', '#7a4b33', '#f2ae72', '#fbdcae', '#e9d3bb', '#b86c3e', '#ffb16f'].map(c => c.toLowerCase()));
 const GLASS = new Set(['#a9def0', '#9fdcdc', '#cfeaf2', '#7cc6cf', '#58b4c4']);
@@ -199,7 +201,7 @@ export const ITEMS = {
 export function makeItem(id, ci = 0) {
   const it = ITEMS[id], c = it.c[ci % it.c.length], b = new Build(); it.b(c, b);
   const o = b.done();
-  if (b.glow) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(.19, 2), new THREE.MeshBasicMaterial({ color: b.glow })); m.position.y = .29; o.add(m); }
+  if (b.glow) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(.19, 2), new THREE.MeshBasicMaterial({ color: b.glow })); m.material.onBeforeCompile = q => { q.uniforms.glow = glow; q.fragmentShader = q.fragmentShader.replace('void main() {', 'uniform vec3 glow;void main() {').replace('#include <opaque_fragment>', 'outgoingLight*=glow;\n#include <opaque_fragment>'); }; m.position.y = .29; o.add(m); }
   return o;
 }
 // 보내주신 방 그림과 같은 배치 [가구, x, z, 방향(0~3), 색]

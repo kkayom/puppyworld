@@ -1,6 +1,6 @@
 // 시간(낮, 노을, 밤), 날씨(비, 눈, 벚꽃), 안개. 셋은 따로 고르고 함께 겹칩니다
 import * as THREE from 'three';
-import { air, clock, canvasTex } from './items.js';
+import { air, glow as shine, clock, canvasTex } from './items.js';
 export const TIMES = { day: '낮', dusk: '노을', night: '밤' }, WEATHERS = { rain: '비', snow: '눈', petal: '벚꽃' };
 export const okEnv = e => ({ t: Object.hasOwn(TIMES, e?.t) ? e.t : 'day', w: Object.hasOwn(WEATHERS, e?.w) ? e.w : '', f: e?.f === true || e?.w === 'fog' });
 const T = {
@@ -51,7 +51,7 @@ export function makeSky(scene, hemi, sun, zones) {
   let env = okEnv(), z = 'out';
   return {
     get env() { return env; },
-    apply(e, zone, lamps = []) {
+    apply(e, zone, lamps = [], light = true) {
       env = okEnv(e); z = zone; const d = T[env.t], w = env.w, f = env.f, I = zone === 'in', q = I ? d.in : d;
       const gray = { day: '#a9bac7', dusk: '#b28f95', night: '#2a3358' }[env.t], haze = { day: '#eef3f1', dusk: '#ffd3b4', night: '#5a68a0' }[env.t], g = { rain: .5, snow: .45, petal: 0 }[w] || 0, to = w === 'snow' ? mix(gray, '#ffffff', env.t === 'night' ? .1 : .45) : gray;
       let sky = I ? d.room : d.sky.map(c => mix(c, to, g)); if (!I && w === 'petal') sky = sky.map(c => mix(c, '#ffc9d8', .16)); if (!I && f) sky = [mix(sky[0], haze, .22), mix(sky[1], haze, .5), mix(sky[2], haze, .8)]; const fc = f ? mix(mix(d.fog, to, g), haze, .75) : mix(d.fog, to, g);
@@ -59,11 +59,11 @@ export function makeSky(scene, hemi, sun, zones) {
       scene.background = canvasTex('bg' + (I ? 'in' + env.t : env.t + w + f), 4, 256, (c, W0, h) => { const l = c.createLinearGradient(0, 0, 0, h); l.addColorStop(0, sky[0]); l.addColorStop(.45, sky[1]); l.addColorStop(I ? 1 : .6, sky[2]); l.addColorStop(1, sky[2]); c.fillStyle = l; c.fillRect(0, 0, W0, h); });
       const range = f ? [7, 46] : w === 'rain' ? [24, 68] : w === 'snow' ? [20, 60] : [34, 75]; fog.color.set(fc); fog.near = range[0]; fog.far = range[1]; scene.fog = I ? null : fog;
       const ks = I ? (w === 'rain' ? .7 : 1) : ({ rain: .5, snow: .6 }[w] ?? 1) * (f ? .8 : 1), kh = I ? 1 : ({ rain: .92, snow: 1.02 }[w] ?? 1) * (f ? 1.05 : 1);
-      hemi.color.set(q.hemi[0]); hemi.groundColor.set(q.hemi[1]); hemi.intensity = q.hemi[2] * kh; sun.color.set(q.sun[0]); sun.intensity = q.sun[1] * ks; if (I) sun.position.set(env.t === 'dusk' ? -4 : 3, 13, 1.2); else sun.position.set(...d.sun.slice(2));
-      const kt = !I && w === 'rain' ? .95 : 1; air.tint.value.set(...q.tint).multiplyScalar(kt); air.fogC.value.set(...raw(fc)); air.fogR.value.set(...(I ? [400, 500] : range));
-      out.visible = !I; stars.visible = env.t === 'night' && !f && !['rain', 'snow'].includes(w); moon.visible = env.t === 'night' && w !== 'rain'; low.visible = env.t === 'dusk' && w !== 'rain' && w !== 'snow'; mist.visible = f; for (const m of puffs) m.material.color.set({ day: '#ffffff', dusk: '#ffe0c4', night: '#a9b8ea' }[env.t]); mist.userData.k = { day: 1.7, dusk: 1.5, night: .95 }[env.t]; halos.forEach(h => { h.visible = f && env.t !== 'day'; h.material.opacity = env.t === 'night' ? .32 : .11; }); wins.visible = env.t !== 'day'; lit.color.set(env.t === 'night' ? '#ffd98c' : '#ffc27a'); white.visible = w === 'snow'; white.material.emissive.set({ day: '#30343c', dusk: '#4a3438', night: '#3c4a86' }[env.t]);
+      hemi.color.set(q.hemi[0]); hemi.groundColor.set(q.hemi[1]); hemi.intensity = q.hemi[2] * kh * (I && !light ? { day: .6, dusk: .52, night: .62 }[env.t] : 1); if (I && !light) hemi.color.lerp(lin(env.t === 'dusk' ? '#c98fa0' : '#8296d8'), .45); sun.color.set(q.sun[0]); sun.intensity = q.sun[1] * ks; if (I) sun.position.set(env.t === 'dusk' ? -4 : 3, 13, 1.2); else sun.position.set(...d.sun.slice(2));
+      const kt = !I && w === 'rain' ? .95 : 1; air.tint.value.set(...q.tint).multiplyScalar(kt); if (I && !light) air.tint.value.multiply(new THREE.Vector3(...{ day: [.68, .72, .84], dusk: [.7, .62, .7], night: [.52, .58, .82] }[env.t])); air.fogC.value.set(...raw(fc)); air.fogR.value.set(...(I ? [400, 500] : range));
+      out.visible = !I; stars.visible = env.t === 'night' && !f && !['rain', 'snow'].includes(w); moon.visible = env.t === 'night' && w !== 'rain'; low.visible = env.t === 'dusk' && w !== 'rain' && w !== 'snow'; mist.visible = f; for (const m of puffs) m.material.color.set({ day: '#ffffff', dusk: '#ffe0c4', night: '#a9b8ea' }[env.t]); mist.userData.k = { day: 1.7, dusk: 1.5, night: .95 }[env.t]; halos.forEach(h => { h.visible = f && env.t !== 'day'; h.material.opacity = env.t === 'night' ? .32 : .11; }); wins.visible = env.t !== 'day' && light; lit.color.set(env.t === 'night' ? '#ffd98c' : '#ffc27a'); white.visible = w === 'snow'; white.material.emissive.set({ day: '#30343c', dusk: '#4a3438', night: '#3c4a86' }[env.t]);
       for (const [k, m] of Object.entries(FX)) { m.visible = k === w; if (m.userData.with) m.userData.with.visible = k === w; }
-      room.position.set(...(I ? [0, 2.3, 0] : [0, 2.3, -3.4])); room.intensity = I ? d.in.lamp : env.t === 'night' ? 7 : env.t === 'dusk' ? 2 : 0;
+      room.position.set(...(I ? [0, 2.3, 0] : [0, 2.3, -3.4])); shine.value.set(...(light ? [1, 1, 1] : { day: [.62, .6, .58], dusk: [.5, .42, .42], night: [.2, .2, .27] }[env.t])); room.intensity = !light ? 0 : I ? d.in.lamp : env.t === 'night' ? 7 : env.t === 'dusk' ? 2 : 0;
       const on = env.t === 'day' || I ? [] : lamps; bulbs.forEach((b, i) => { b.visible = !!on[i]; if (on[i]) b.position.set(on[i].x, 2.1, on[i].z); b.children[0].scale.setScalar(f ? 4.6 : 2.1); b.userData.o = f ? .5 : .8; }); post.intensity = on[0] ? (env.t === 'night' ? 9 : 3) : 0; if (on[0]) post.position.set(on[0].x, 2.2, on[0].z);
       pane.color.set(f ? mix(d.in.pane, haze, .5) : w === 'rain' || w === 'snow' ? mix(d.in.pane, to, .45) : d.in.pane);
       const o = zones.out.userData; o.clouds.children[0].material.color.set(mix(d.cloud, to, g * .7)); o.clouds.visible = true; if (w === 'snow') o.blades.color.setRGB(3.4, 1.75, 5.5).multiplyScalar(d.grass); else o.blades.color.setScalar(d.grass * (w === 'rain' ? .85 : 1)); document.body.dataset.time = env.t; o.calm = env.t === 'night' || w === 'rain' || w === 'snow'; const b = zones.in.userData.beam; b.visible = env.t !== 'night' && !['rain', 'snow'].includes(w); b.material.color.set(env.t === 'dusk' ? '#ff9a5c' : '#ffffff');

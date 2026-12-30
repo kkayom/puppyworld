@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { ITEMS, DEFAULTS, makeItem, clock, canvasTex } from './items.js';
 import { Avatar, loadAvatars, useRenderer, tex, EXPR, PARTS, CW, CH } from './avatar.js';
 import { makeInside, makeOutside, ROOM, DOORZ, HOUSE, YARD } from './world.js';
+import { makeSky, okEnv, TIMES, WEATHERS } from './sky.js';
+import { makeSocial, crownIcon, svg } from './social.js';
 
 const LOADING_MS = 7000, BUBBLE_MS = 10000;
 const $ = id => document.getElementById(id), el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
@@ -19,13 +21,12 @@ sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0
 const zones = { in: makeInside(), out: makeOutside() }, items = { in: [], out: [] }, layers = { in: new THREE.Group(), out: new THREE.Group() };
 for (const z of ['in', 'out']) { zones[z].add(layers[z]); scene.add(zones[z]); }
 let zone = 'out';
-const fog = new THREE.Fog('#c9ecff', 34, 75);
+const sky = makeSky(scene, hemi, sun, zones); let env = okEnv();
+const applySky = () => { sky.apply(env, zone, items.out.filter(i => i.id === 'lamp')); renderer.shadowMap.needsUpdate = true; };
 function setZone(z) {
   zone = z; zones.in.visible = z === 'in'; zones.out.visible = z === 'out';
-  scene.background = canvasTex('bg' + z, 4, 256, (c, w, h) => { const q = c.createLinearGradient(0, 0, 0, h); if (z === 'in') { q.addColorStop(0, '#f6c3a6'); q.addColorStop(.55, '#efb194'); q.addColorStop(1, '#dd937c'); } else { q.addColorStop(0, '#6db9f2'); q.addColorStop(.45, '#b5e2ff'); q.addColorStop(.6, '#fdf1dd'); q.addColorStop(1, '#fdf1dd'); } c.fillStyle = q; c.fillRect(0, 0, w, h); }); scene.fog = z === 'in' ? null : fog;
   const s = z === 'in' ? 7 : 15, c = sun.shadow.camera; c.left = c.bottom = -s; c.right = c.top = s; c.near = 1; c.far = 60; c.updateProjectionMatrix();
-  sun.position.set(z === 'in' ? 3 : 9, z === 'in' ? 13 : 20, z === 'in' ? 1.2 : 12); hemi.intensity = z === 'in' ? 1.95 : 2.15; hemi.groundColor.set(z === 'in' ? '#e39a86' : '#e3d2a4'); sun.intensity = z === 'in' ? 1.9 : 2.3;
-  renderer.shadowMap.needsUpdate = true; where();
+  applySky(); where();
 }
 const resize = () => { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };
 addEventListener('resize', resize);
@@ -46,7 +47,7 @@ function place(it, z) {
   let y = 0; if (ITEMS[it.id].small) for (const q of items[z]) { const d = ITEMS[q.id]; if (q === it || !d.top) continue; const [w, h] = half(q.id, q.r); if (Math.abs(it.x - q.x) <= w + .02 && Math.abs(it.z - q.z) <= h + .02) y = Math.max(y, d.top); }
   it.y = y; it.o.position.set(it.x, y, it.z); it.o.rotation.y = it.r * Math.PI / 2; renderer.shadowMap.needsUpdate = true;
 }
-const settle = z => items[z].forEach(i => place(i, z));
+const settle = z => { items[z].forEach(i => place(i, z)); if (z === 'out') applySky(); };
 function setLayout(z, list) { if (!Array.isArray(list)) return; for (const i of items[z]) layers[z].remove(i.o); items[z] = []; list.slice(0, 70).forEach(a => Array.isArray(a) && addItem(z, a)); settle(z); }
 function fits(it, z) {
   const d = ITEMS[it.id], [w, h] = half(it.id, it.r);
@@ -84,34 +85,43 @@ function camera(dt, now) {
   for (const it of items[zone]) { let v = true; if (mode === 'ward') { const x = it.x - me.pos.x, z = it.z - me.pos.z, f = x * dir.x + z * dir.z, s = Math.abs(x * dir.z - z * dir.x); v = !(f > -.2 && s < 1.9 && !ITEMS[it.id].flat); } it.o.visible = v; }
   for (const w of zones.in.userData.walls) { const n = w.userData.n; w.visible = (cam.position.x * n[0] + cam.position.z * n[1]) > -ROOM - .05; }
 }
-const ptr = new Map(); let pinch = 0, drag = null;
+const ptr = new Map(), tap = new Map(); let pinch = 0, drag = null;
 const gl = $('gl'), ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit3 = new THREE.Vector3();
 const aim = e => { ndc.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2); ray.setFromCamera(ndc, cam); };
 gl.addEventListener('pointerdown', e => {
-  gl.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY]); if (document.activeElement === $('msg')) $('msg').blur(); closePops();
+  gl.setPointerCapture(e.pointerId); tap.set(e.pointerId, [e.clientX, e.clientY, e.timeStamp]); social.closeWho();
+  // 터치로 화면 왼쪽 아래를 끌면 그 자리에 조이스틱이 나옵니다. 두 손가락이면 확대, 축소입니다
+  if (J.id !== null && !J.live) { ptr.set(J.id, [J.ox, J.oy]); J.id = null; }
+  else if (mode === 'play' && e.pointerType === 'touch' && J.id === null && !ptr.size && e.clientX < innerWidth * .55 && e.clientY > innerHeight * .45) { J.id = e.pointerId; J.ox = e.clientX; J.oy = e.clientY; J.live = false; if (document.activeElement === $('msg')) $('msg').blur(); closePops(); return; }
+  ptr.set(e.pointerId, [e.clientX, e.clientY]); if (document.activeElement === $('msg')) $('msg').blur(); closePops();
   if (ptr.size === 2) { const [a, b] = [...ptr.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); if (drag) dropItem(); }
   else if (mode === 'furn') { aim(e); const h = ray.intersectObjects(layers[zone].children, true)[0]; let o = h && h.object; while (o && !o.userData.it) o = o.parent; if (o) { const it = o.userData.it; select(it); ground.constant = -it.y; ray.ray.intersectPlane(ground, hit3); drag = { it, dx: it.x - hit3.x, dz: it.z - hit3.z, ok: [it.x, it.z] }; } else select(null); }
 });
 gl.addEventListener('pointermove', e => {
+  if (e.pointerId === J.id) return jm(e);
   const p = ptr.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY;
   if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); zoom(pinch / Math.max(d, 1)); pinch = d; return; }
   if (drag) { aim(e); if (ray.ray.intersectPlane(ground, hit3)) { const it = drag.it, [w, h] = half(it.id, it.r), B = zone === 'in' ? [ROOM, ROOM] : [YARD.x, YARD.z1]; it.x = Math.round(clamp(hit3.x + drag.dx, -B[0] + w, B[0] - w) * 20) / 20; it.z = Math.round(clamp(hit3.z + drag.dz, -B[1] + h, B[1] - h) * 20) / 20; place(it, zone); const ok = fits(it, zone); if (ok) drag.ok = [it.x, it.z]; ringColor(ok); } return; }
   C.tYaw -= dx * .0075; C.tPitch = clamp(C.tPitch + dy * .005, .03, 1.35);
 });
 const dropItem = () => { const { it, ok } = drag; drag = null; [it.x, it.z] = ok; settle(zone); ringColor(true); saveLayout(); };
-for (const n of ['pointerup', 'pointercancel']) gl.addEventListener(n, e => { ptr.delete(e.pointerId); if (drag) dropItem(); });
+for (const n of ['pointerup', 'pointercancel']) gl.addEventListener(n, e => { const p = tap.get(e.pointerId); tap.delete(e.pointerId); if (e.pointerId === J.id) jend(); ptr.delete(e.pointerId); if (drag) dropItem(); if (n === 'pointerup' && p && mode === 'play' && e.timeStamp - p[2] < 500 && Math.hypot(e.clientX - p[0], e.clientY - p[1]) < 10) pick(e.clientX, e.clientY); });
 const zoom = k => C.tDist = clamp(C.tDist * k, 1.7, zone === 'in' ? 34 : 20);
 gl.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(clamp(e.deltaY, -60, 60) * .004)); }, { passive: false });
 for (const n of ['gesturestart', 'gesturechange']) document.addEventListener(n, e => e.preventDefault());
 
 // ---------- 조이스틱 ----------
-const J = { x: 0, y: 0, id: null }, stick = $('stick'), knob = stick.firstElementChild, keys = new Set();
+const J = { x: 0, y: 0, id: null, live: false }, stick = $('stick'), knob = stick.firstElementChild, keys = new Set();
 const jset = (x, y) => { const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } J.x = x; J.y = y; knob.style.transform = `translate(${x * 38}px,${y * 38}px)`; stick.classList.toggle('run', Math.hypot(x, y) > .68); };
-stick.addEventListener('pointerdown', e => { stick.setPointerCapture(e.pointerId); J.id = e.pointerId; closePops(); jm(e); });
-const jm = e => { if (e.pointerId !== J.id) return; const r = stick.getBoundingClientRect(); jset((e.clientX - r.left - r.width / 2) / 46, (e.clientY - r.top - r.height / 2) / 46); };
-stick.addEventListener('pointermove', jm);
-for (const n of ['pointerup', 'pointercancel']) stick.addEventListener(n, e => { if (e.pointerId === J.id) { J.id = null; jset(0, 0); } });
-addEventListener('keydown', e => { if (e.target.matches('input')) return; keys.add(e.code); if (e.code === 'Enter' && mode === 'play') { e.preventDefault(); $('msg').focus(); } }); addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => { keys.clear(); jset(0, 0); });
+const jm = e => { const dx = e.clientX - J.ox, dy = e.clientY - J.oy; if (!J.live) { if (Math.hypot(dx, dy) < 8) return; J.live = true; const r = 62; stick.style.left = clamp(J.ox - r, 8, innerWidth - 2 * r - 8) + 'px'; stick.style.top = clamp(J.oy - r, 8, innerHeight - 2 * r - 8) + 'px'; stick.classList.add('on'); } jset(dx / 46, dy / 46); };
+const jend = () => { J.id = null; J.live = false; stick.classList.remove('on'); jset(0, 0); };
+addEventListener('keydown', e => { if (e.target.matches('input') || social.open()) return; keys.add(e.code); if (e.code === 'Enter' && mode === 'play') { e.preventDefault(); $('msg').focus(); } }); addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => { keys.clear(); jend(); });
+// 화면에서 누른 자리에 있는 캐릭터 찾기
+function pick(x, y) {
+  let best = null, near = 1e9;
+  for (const a of [me, ...others.values()]) { if (!a.obj.visible) continue; v3.copy(a.pos); v3.y += .8; const D = cam.position.distanceTo(v3); v3.project(cam); if (v3.z > 1) continue; const s = innerHeight / (2 * Math.tan(cam.fov * Math.PI / 360) * D), X = (v3.x + 1) / 2 * innerWidth, Y = (1 - v3.y) / 2 * innerHeight; if (Math.abs(x - X) < Math.max(24, s * .34) && Math.abs(y - Y) < Math.max(34, s * .86) && D - (a === me ? 0 : .6) < near) { near = D - (a === me ? 0 : .6); best = a; } }
+  if (best) social.who(best);
+}
 let busy = false;
 function move(dt) {
   let x = J.x, y = J.y; const K = (a, b) => (keys.has(a) || keys.has(b)) ? 1 : 0, kx = K('KeyD', 'ArrowRight') - K('KeyA', 'ArrowLeft'), ky = K('KeyS', 'ArrowDown') - K('KeyW', 'ArrowUp');
@@ -135,7 +145,7 @@ function go(z) {
 
 // ---------- 말풍선과 이름 ----------
 const tagOf = a => { if (a.tag) return a.tag; const t = el('div', 'tag'); t.append(el('div', 'nm'), el('div', 'top')); $('tags').append(t); return a.tag = t; };
-const naming = (a, n) => { a.name = n; tagOf(a).firstChild.textContent = n; };
+const naming = (a, n) => { a.name = n; const e = tagOf(a).firstChild; e.textContent = n; if (a.crown) e.prepend(crownIcon()); };
 function pop(a, node, ms) { const b = tagOf(a).lastChild; b.append(node); while (b.children.length > 3) b.firstChild.remove(); setTimeout(() => { node.classList.add('bye'); setTimeout(() => node.remove(), 800); }, ms); }
 const bubble = (a, text) => pop(a, el('div', 'bub glass', text), BUBBLE_MS);
 const MARK = { smile: '♪', wink: '♥', wow: '!', sad: 'ㅠㅠ', angry: '#', shy: '♡', sleepy: 'zZ' };
@@ -145,7 +155,7 @@ function tags() {
   for (const a of [me, ...others.values()]) {
     const t = tagOf(a), on = a.obj.visible && mode !== 'start' && mode !== 'load' && mode !== 'furn' && mode !== 'ward'; let ok = false;
     if (on) { v3.copy(a.pos); v3.y += .02; v3.project(cam); const x = (v3.x + 1) / 2 * innerWidth, y = (1 - v3.y) / 2 * innerHeight; ok = v3.z < 1; if (ok) { t.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; const s = innerHeight / (2 * Math.tan(cam.fov * Math.PI / 360) * cam.position.distanceTo(a.pos)); const up = -(1.68 + a.hop) * s; const b = t.lastChild, w = b.offsetWidth / 2 + 8; b.style.bottom = Math.min(-up, y - 60) + 'px'; b.style.marginLeft = clamp(0, w - x, innerWidth - w - x) + 'px'; } }
-    t.style.display = ok ? '' : 'none';
+    t.style.display = ok ? '' : 'none'; if (social.at() === a) social.place(ok, t);
   }
 }
 
@@ -164,14 +174,14 @@ $('chat').addEventListener('submit', e => { e.preventDefault(); const t = clean(
 function closePops() { $('emos').hidden = $('acts').hidden = true; $('bemo').classList.remove('on'); $('bact').classList.remove('on'); if (!log.hidden && document.activeElement !== msg) closeChat(); }
 const popup = (b, p) => $(b).addEventListener('click', () => { const h = $(p).hidden; msg.blur(); closeChat(); closePops(); $(p).hidden = !h; $(b).classList.toggle('on', h); });
 popup('bemo', 'emos'); popup('bact', 'acts');
-// 인사와 댄스는 몸을 움직이지 않고 이쪽을 보며 이모티콘 말풍선을 띄웁니다
-const EMOJI = { bow: '👋', dance: '💃' };
+// 인사는 몸을 움직이지 않고 이쪽을 보며 이모티콘 말풍선을 띄웁니다
+const EMOJI = { bow: '👋' };
 function act(a, k) {
   if (!EMOJI[k]) return a.play(k);
   a.act = null; if (a.speed < .15) a.h = Math.atan2(cam.position.x - a.pos.x, cam.position.z - a.pos.z);
   for (const o of tagOf(a).lastChild.querySelectorAll('.wave')) o.remove(); const b = el('div', 'bub glass wave ' + k); b.append(el('span', '', EMOJI[k])); pop(a, b, 4000);
 }
-const ACTS = { bow: '인사', jump: '폴짝', dance: '댄스', spin: '빙글', stomp: '신나', peek: '두리번', sway: '살랑살랑' };
+const ACTS = { bow: '인사', jump: '폴짝', spin: '빙글', stomp: '신나', peek: '두리번', sway: '살랑살랑' };
 for (const [k, n] of Object.entries(ACTS)) { const b = el('button', '', n); b.onclick = () => { act(me, k); net.act(k); closePops(); }; $('acts').append(b); }
 const FACES = { smile: '웃음', wink: '윙크', shy: '부끄', wow: '놀람', sad: '슬픔', angry: '화남', sleepy: '졸려' };
 function drawFaces() {
@@ -215,27 +225,31 @@ function newItem(id) {
 $('bfur').onclick = () => {
   if (!editable) return toast('집주인만 꾸밀 수 있어요');
   closePops(); jset(0, 0); mode = 'furn'; F.back = [C.tYaw, C.tPitch, C.tDist]; F.at.set(zone === 'in' ? 0 : clamp(me.pos.x, -8, 8), 0, zone === 'in' ? 0 : clamp(me.pos.z, -2, 8)); me.obj.visible = false;
-  const tall = innerWidth < innerHeight; camSet(zone === 'in' ? Math.PI / 4 : 0, .72, zone === 'in' ? (tall ? 29 : 16) : (tall ? 17 : 13)); $('ftitle').textContent = zone === 'in' ? '방 꾸미기' : '마당 꾸미기'; $('hud').hidden = true; $('furn').hidden = false; furnList(); select(null);
+  const tall = innerWidth < innerHeight; camSet(zone === 'in' ? Math.PI / 4 : 0, .72, zone === 'in' ? (tall ? 29 : 16) : (tall ? 17 : 13)); $('ftitle').textContent = zone === 'in' ? '방 꾸미기' : '마당 꾸미기'; $('hud').hidden = true; $('furn').hidden = $('sky').hidden = false; furnList(); select(null); skyBar();
 };
-$('fdone').onclick = () => { mode = 'play'; select(null); me.obj.visible = true; $('furn').hidden = true; $('hud').hidden = false; camSet(...F.back); collide(me.pos); };
+$('fdone').onclick = () => { mode = 'play'; $('sky').hidden = true; select(null); me.obj.visible = true; $('furn').hidden = true; $('hud').hidden = false; camSet(...F.back); collide(me.pos); };
 $('freset').onclick = e => { const b = e.currentTarget; if (b.dataset.s) { delete b.dataset.s; b.textContent = '처음으로'; select(null); setLayout(zone, DEFAULTS[zone]); saveLayout(); } else { b.dataset.s = 1; b.textContent = '정말요?'; setTimeout(() => { delete b.dataset.s; b.textContent = '처음으로'; }, 2500); } };
 $('srot').onclick = () => { const it = F.sel, o = [it.x, it.z, it.r]; it.r = (it.r + 1) & 3; const [w, h] = half(it.id, it.r); if (zone === 'in') { it.x = clamp(it.x, -ROOM + w, ROOM - w); it.z = clamp(it.z, -ROOM + h, ROOM - h); } if (!fits(it, zone)) { [it.x, it.z, it.r] = o; toast('여기서는 돌릴 자리가 부족해요'); } settle(zone); select(it); saveLayout(); };
 $('scol').onclick = () => { const it = F.sel; it.c = (it.c + 1) % ITEMS[it.id].c.length; build(it, zone); saveLayout(); };
 $('sdel').onclick = () => { const it = F.sel; layers[zone].remove(it.o); items[zone] = items[zone].filter(i => i !== it); select(null); settle(zone); saveLayout(); };
-let saveT; const saveLayout = () => { const v = { in: pack('in'), out: pack('out') }; store.set('layout', v); clearTimeout(saveT); saveT = setTimeout(() => net.saveLayout(v), 700); };
+let saveT; const saveLayout = () => { const v = { in: pack('in'), out: pack('out'), env }; store.set('layout', v); clearTimeout(saveT); saveT = setTimeout(() => net.saveLayout(v), 700); };
+
+// 시간은 셋 중 하나, 날씨는 하나를 켜거나 다시 눌러 끕니다
+const SKY = { day: '<circle cx="12" cy="12" r="4.200"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M18.400 5.600 17 7M7 17l-1.400 1.400"/>', dusk: '<path d="M7.500 16a4.500 4.500 0 0 1 9 0M3 16h18M7 20h10M12 5v3M5.300 9.300l1.500 1.300M18.700 9.300l-1.500 1.300"/>', night: '<path d="M19.500 14.500A8 8 0 0 1 9.500 4.500a8 8 0 1 0 10 10z"/>', rain: '<path d="M7 14.500a4 4 0 0 1 .3-8 5 5 0 0 1 9.500 1.200A3.500 3.500 0 0 1 17 14.500M8.500 17.500l-1 2.500M12.500 16l-1.600 4M16.500 17.500l-1 2.500"/>', snow: '<path d="M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9M9.800 4.500 12 6.500l2.200-2M9.800 19.500l2.200-2 2.200 2"/>', petal: '<path d="M12 10.500c-2.600-2-2.400-5-1-6.800l1 1 1-1c1.400 1.800 1.600 4.800-1 6.800zM13.400 11.500c1.100-3.100 4-3.900 6.100-3.100l-.6 1.300 1.300.7c-1.300 1.900-4.100 3-6.800 1.100zM12.900 13.200c3.300.1 4.900 2.600 4.800 4.900l-1.400-.2-.3 1.400c-2.200-.7-4.100-3-3.100-6.100zM11.100 13.200c1 3.100-.9 5.400-3.100 6.100l-.3-1.400-1.400.2c-.1-2.300 1.500-4.800 4.800-4.900zM10.600 11.500c-2.700 1.900-5.500.8-6.800-1.100l1.300-.7-.6-1.300c2.100-.8 5 0 6.100 3.100z"/>', fog: '<path d="M4 8h11M18 8h2M4 12h3M10 12h10M4 16h12M19 16h1"/>' };
+function skyBar() {
+  const mk = (k, n, on, f) => { const b = el('button', 'ic' + (on ? ' on' : '')); b.append(svg(SKY[k])); b.setAttribute('aria-label', n); b.setAttribute('aria-pressed', on); b.onclick = () => { f(); applySky(); skyBar(); saveLayout(); }; return b; };
+  $('stime').replaceChildren(...Object.entries(TIMES).map(([k, n]) => mk(k, n, env.t === k, () => { env = okEnv({ ...env, t: k }); })));
+  $('swea').replaceChildren(...Object.entries(WEATHERS).map(([k, n]) => mk(k, n, env.w === k, () => { env = okEnv({ ...env, w: env.w === k ? '' : k }); })));
+}
 
 // ---------- 옷장 ----------
 const SLOTS = [['set', '세트'], ['hair', '헤어'], ['face', '얼굴'], ['deco', '얼굴장식'], ['top', '상의'], ['out', '아우터'], ['bot', '하의'], ['leg', '스타킹'], ['sock', '양말'], ['shoe', '신발'], ['bag', '가방'], ['hand', '손 악세서리'], ['ear', '귀걸이']];
-const ICONS = ['bob', 'long', 'braid', 'tee', 'cami', 'coat', 'blouse', 'shorts', 'pleat', 'tier', 'tights', 'warmer', 'knit', 'boots', 'loafer', 'bag', 'pack', 'hoop'];
-const NAMES = { bob: '단발', long: '긴 생머리', braid: '땋은 머리', tee: '흰 티셔츠', cami: '레이스 나시', coat: '더블 코트', blouse: '퍼프 블라우스', shorts: '흰 반바지', pleat: '플리츠 스커트', tier: '티어드 스커트', tights: '브라운 스타킹', warmer: '니트 워머', knit: '루즈 삭스', boots: '버클 부츠', loafer: '통굽 로퍼', bag: '숄더백', pack: '가죽 백팩', hoop: '실버 링' };
-const PLAIN = { hair: 'bob', top: 'tee', bot: 'shorts' };
-const SETS = { basic: ['기본', {}], black: ['블랙 코트', { hair: 'long', out: 'coat', bot: 'pleat', leg: 'tights', sock: 'warmer', shoe: 'boots', bag: 'bag', ear: 'hoop' }], braid: ['빈티지 소녀', { hair: 'braid', top: 'cami', out: 'blouse', bot: 'tier', sock: 'knit', shoe: 'loafer', bag: 'pack' }] };
+const BLACK = { hair: 'long', out: 'coat', bot: 'pleat', leg: 'tights', sock: 'warmer', shoe: 'boots', bag: 'bag', ear: 'hoop' }, SETS = { basic: ['기본', {}], black: ['블랙 코트', BLACK] };
 const ORDER = ['leg', 'sock', 'shoe', 'bot', 'top', 'out', 'face', 'deco', 'ear', 'hair', 'bag', 'hand'];
-const COLORS = { hair: [null, '#2b2430', '#8a4a2b', '#d99a4e', '#f2d48a', '#e77f9b', '#8f7fd6', '#5f9fd0', '#7fb58a', '#c9ccd6'], face: [null, '#fff2ea', '#f3d3b6', '#d9a983', '#b07f60', '#86604c'], top: [null, '#ffb3c7', '#ffd98a', '#a8e0c8', '#a9d4ff', '#cdbcff', '#f27d72', '#4f6f9f', '#4a4550'], bot: [null, '#ffb3c7', '#f3cf9a', '#a8e0c8', '#8fb8e8', '#cdbcff', '#5a78a8', '#8a6a55', '#4a4550'] };
-const FIELD = { hair: 'hair', face: 'skin', top: 'top', bot: 'bot' };
-const okCol = c => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c : undefined;
-const okLook = l => { const w = {}; if (l?.w && typeof l.w === 'object') for (const s of new Set(Object.values(PARTS))) if (Object.hasOwn(PARTS, l.w[s]) && PARTS[l.w[s]] === s) w[s] = l.w[s]; return { s: l?.s === 'k' ? 'k' : 'b', hair: okCol(l?.hair), skin: okCol(l?.skin), top: okCol(l?.top), bot: okCol(l?.bot), w }; };
-let look = okLook(store.get('look', {})); if (look.s === 'k') look = okLook({ ...look, s: 'b', w: SETS.black[1] }); let wtab = 'set', mine = [], wear = store.get('wear', {});
+// 남자 캐릭터 그림이 오기 전까지는 색만 다른 임시 모습입니다
+const TEMP_M = { hair: '#2b2430', top: '#8fbbe8', bot: '#4a5a78' };
+const okLook = l => { const g = l?.g === 'm' ? 'm' : 'f', w = l?.w?.out === 'coat' ? { ...BLACK } : {}; return { s: 'b', g, ...(g === 'm' ? TEMP_M : {}), w }; };
+let look = okLook(store.get('look', {})); let wtab = 'set', mine = [], wear = store.get('wear', {});
 const idb = (m, f) => new Promise((ok, no) => { const r = indexedDB.open('puppy', 1); r.onupgradeneeded = () => r.result.createObjectStore('items', { keyPath: 'id' }); r.onerror = no; r.onsuccess = () => { const q = f(r.result.transaction('items', m).objectStore('items')); q.onsuccess = () => ok(q.result); q.onerror = no; }; });
 let ovT = null;
 // 추가한 그림(서기, 걷기, 달리기 시트)을 캐릭터 시트와 같은 칸에 겹쳐 놓습니다
@@ -257,29 +271,22 @@ async function dress() {
   const own = look.s === 'k' ? null : ovT, L = own && on.some(i => i.slot === 'hair') ? { ...look, w: { ...look.w, hair: undefined }, own: 1 } : look; await me.look(L, own);
 }
 const setLook = p => { look = okLook({ ...look, ...p }); store.set('look', look); dress(); net.look(); drawFaces(); wardrobe(); };
-const iconImg = new Image(); iconImg.src = 'p/icons.webp';
-const icon = id => { const c = el('canvas'); c.width = c.height = 128; const f = () => c.getContext('2d').drawImage(iconImg, ICONS.indexOf(id) * 128, 0, 128, 128, 0, 0, 128, 128); iconImg.complete ? f() : iconImg.addEventListener('load', f, { once: true }); return c; };
 // 세트 미리보기는 실제로 입힌 모습을 그려서 보여줍니다
 const setPrev = {};
-async function setIcon(k, cv) {
-  if (!setPrev[k]) setPrev[k] = (async () => { const a = new Avatar(true); await a.look({ s: 'b', w: SETS[k][1] }); const w = CW / 2, h = CH / 2, d = new Uint8Array(w * h * 4); renderer.readRenderTargetPixels(a.rt, 0, h * 6, w, h, d); a.dispose(); const im = new ImageData(w, h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const s = ((h - 1 - y) * w + x) * 4, t = (y * w + x) * 4, q = d[s + 3] || 1; for (let i = 0; i < 3; i++) im.data[t + i] = Math.min(255, d[s + i] * 255 / q); im.data[t + 3] = d[s + 3]; } return im; })();
-  const im = await setPrev[k]; cv.width = CW / 2; cv.height = CH / 2; cv.getContext('2d').putImageData(im, 0, 0);
+function shot(a, cv) { const w = a.rt.width / 16, h = a.rt.height / 7, d = new Uint8Array(w * h * 4); renderer.readRenderTargetPixels(a.rt, 0, h * 6, w, h, d); const im = new ImageData(w, h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const s = ((h - 1 - y) * w + x) * 4, t = (y * w + x) * 4, q = d[s + 3] || 1; for (let i = 0; i < 3; i++) im.data[t + i] = Math.min(255, d[s + i] * 255 / q); im.data[t + 3] = d[s + 3]; } if (cv) { cv.width = w; cv.height = h; cv.getContext('2d').putImageData(im, 0, 0); } return im; }
+async function setIcon(k, cv, g = look.g) {
+  const id = k + g; setPrev[id] ||= (async () => { const a = new Avatar(true); await a.look(okLook({ g, w: SETS[k][1] })); const im = shot(a); a.dispose(); return im; })();
+  const im = await setPrev[id]; cv.width = im.width; cv.height = im.height; cv.getContext('2d').putImageData(im, 0, 0);
 }
-const same = (a, b) => [...new Set(Object.values(PARTS))].every(s => (a[s] || '') === (b[s] || ''));
 function wardrobe() {
   $('wtab').replaceChildren(...SLOTS.map(([k, n]) => { const b = el('button', 'pill' + (k === wtab ? ' on' : ''), n); b.onclick = () => { wtab = k; wardrobe(); }; return b; }));
   const B = $('wbody'), row = el('div', 'row'); B.textContent = '';
-  if (wtab === 'set') { for (const [k, [n, w]] of Object.entries(SETS)) { const b = el('button', 'card' + (look.s === 'b' && same(look.w, w) ? ' on' : '')), c = el('canvas'); setIcon(k, c); b.append(c, n); b.onclick = () => setLook({ s: 'b', w: { ...w } }); row.append(b); } B.append(row, el('p', 'hint', '세트를 입은 뒤 부위별로 바꿔 입을 수 있어요.')); return; }
-  if (look.s === 'k') look = okLook({ ...look, s: 'b', w: SETS.black[1] });
-  const pr = el('div', 'row'), ids = Object.keys(PARTS).filter(k => PARTS[k] === wtab);
-  if (ids.length) { const cur = look.w[wtab]; const mk = (id, n, on, w) => { const b = el('button', 'card' + (on ? ' on' : '')); if (id) b.append(icon(id)); else { const x = el('div', 'none'); b.append(x); } b.append(n); b.onclick = () => { if (wear[wtab]) { delete wear[wtab]; store.set('wear', wear); } setLook({ w: { ...look.w, [wtab]: w } }); }; pr.append(b); };
-    mk(PLAIN[wtab], PLAIN[wtab] ? NAMES[PLAIN[wtab]] : '벗기', !cur, undefined); for (const id of ids) mk(id, NAMES[id], cur === id, id); B.append(pr); }
-  if (COLORS[wtab] && !(look.w[wtab])) { const cr = el('div', 'row'), f = FIELD[wtab]; for (const c of COLORS[wtab]) { const b = el('button', 'sw' + ((look[f] || null) === c ? ' on' : '')); b.style.background = c || { hair: '#5a3524', face: '#fbd3ae', top: '#f7f7f9', bot: '#f7f7f9' }[wtab]; b.setAttribute('aria-label', c ? '색 ' + c : '원래 색'); b.onclick = () => setLook({ [f]: c || undefined }); cr.append(b); } B.append(cr); }
+  if (wtab === 'set') { for (const [k, [n, w]] of Object.entries(SETS)) { const b = el('button', 'card' + (!!look.w.out === !!w.out ? ' on' : '')), c = el('canvas'); setIcon(k, c); b.append(c, n); b.onclick = () => setLook({ s: 'b', w: { ...w } }); row.append(b); } B.append(row); return; }
   const list = mine.filter(m => m.slot === wtab), off = el('button', 'card' + (wear[wtab] ? '' : ' on')); if (list.length) { off.append(el('div', '', '')); off.firstChild.style.height = '36px'; off.append('벗기'); off.onclick = () => { delete wear[wtab]; store.set('wear', wear); dress(); wardrobe(); }; row.append(off); }
   for (const m of list) { const b = el('button', 'card' + (wear[wtab] === m.id ? ' on' : '')), c = el('canvas'); c.width = c.height = 144; createImageBitmap(m.sheets.idle).then(i => { const [ox, oy] = tex.meta.cut.b_idle[0]; c.getContext('2d').drawImage(i, ox, oy, CW, CH, 26, 0, 92, 144); }); b.append(c, m.name); b.onclick = () => { if (wear[wtab] === m.id) { del.hidden = !del.hidden; return; } wear[wtab] = m.id; store.set('wear', wear); dress(); wardrobe(); }; row.append(b); }
   const cur = mine.find(m => m.id === wear[wtab]), del = el('button', 'pill', '이 디자인 지우기'); del.style.alignSelf = 'center'; del.hidden = true; del.onclick = async () => { await idb('readwrite', s => s.delete(cur.id)).catch(() => {}); mine = mine.filter(m => m !== cur); delete wear[wtab]; store.set('wear', wear); dress(); wardrobe(); };
   const add = el('button', 'pill go', '+ 디자인 추가'); add.style.alignSelf = 'center'; add.onclick = () => addForm(B); row.append(del, add); B.append(row);
-  if (!list.length && !COLORS[wtab] && !ids.length) B.prepend(el('p', 'hint', '아직 디자인이 없어요. 그림을 추가하면 여기에 걸려요.'));
+  if (!list.length) B.prepend(el('p', 'hint', '아직 디자인이 없어요. 그림을 추가하면 여기에 걸려요.'));
 }
 function addForm(B) {
   const f = el('form'); f.id = 'add'; f.append(el('p', 'hint', '기본 캐릭터 시트와 같은 칸, 같은 크기로 이 부위만 그린 PNG를 골라주세요. 배경은 투명이나 흰색이면 돼요.'));
@@ -311,26 +318,26 @@ let enteredAt = 0;
 let link = 'wait', dropT; const setLink = s => { if (link === s) return; link = s; where(); if (s === 'off' && enteredAt) toast(WHY.off); };
 const WHY = { wait: '친구들과 연결하는 중이에요', on: '연결됐어요. 친구가 초대받은 이메일로 로그인하고 들어오면 보여요', off: '지금은 혼자 놀기예요. 친구와 만나려면 둘 다 Claude에 로그인하고, 초대 메일로 들어와야 해요', ...self.puppyWeb?.why };
 function peer(p) {
-  const s = p.presence || {}; if (p.sameTab) return; const n = clean(s.n, 8); let a = others.get(p.peer); if (!n) return;
-  if (!a) { a = new Avatar(true); a.obj.visible = false; a.seen = { ms: 0, ac: 0, em: 0 }; for (const [i] of Array.isArray(s.ms) ? s.ms : []) a.seen.ms = Math.max(a.seen.ms, num(i)); a.seen.ac = num(s.ac?.[0]); a.seen.em = num(s.em?.[0]); a.first = true; naming(a, n); scene.add(a.obj); others.set(p.peer, a); if (enteredAt) { if (performance.now() - enteredAt > 3500) announce(`${n}님이 입장했습니다`); else line('', `${n}님이 함께 있어요`); } where(); }
-  if (a.name !== n) naming(a, n);
+  const s = p.presence || {}; if (p.sameTab) return; social.heard(p.peer, s); const n = clean(s.n, 8); let a = others.get(p.peer); if (!n) return;
+  if (!a) { a = new Avatar(true); a.obj.visible = false; a.seen = { ms: 0, ac: 0, em: 0 }; for (const [i] of Array.isArray(s.ms) ? s.ms : []) a.seen.ms = Math.max(a.seen.ms, num(i)); a.seen.ac = num(s.ac?.[0]); a.seen.em = num(s.em?.[0]); a.first = true; a.peer = p.peer; a.crown = !!p.owner; naming(a, n); scene.add(a.obj); others.set(p.peer, a); if (enteredAt) { if (performance.now() - enteredAt > 3500) announce(`${n}님이 입장했습니다`); else line('', `${n}님이 함께 있어요`); } where(); }
+  if (a.name !== n || a.crown !== !!p.owner) { a.crown = !!p.owner; naming(a, n); } a.since = num(s.t0); a.rec = s.rec;
   const k = JSON.stringify(s.k ?? {}); if (k !== a.k) { a.k = k; a.look(okLook(s.k)); }
   a.zone = s.z === 'in' ? 'in' : 'out'; if (Array.isArray(s.p)) { const B = a.zone === 'in' ? ROOM : 12; a.to = [clamp(num(s.p[0]), -B, B), clamp(num(s.p[1]), -B, B), num(s.p[2]), clamp(num(s.p[3]), 0, 4)]; if (a.first) { a.pos.set(a.to[0], 0, a.to[1]); a.h = a.to[2]; a.first = false; } }
   for (const m of Array.isArray(s.ms) ? s.ms.slice(-3) : []) { const i = num(m?.[0]), t = clean(m?.[1], 60); if (i > a.seen.ms && t) { a.seen.ms = i; if (enteredAt) { bubble(a, t); line(a.name, t); } } }
   if (num(s.ac?.[0]) > a.seen.ac) { a.seen.ac = s.ac[0]; if (Object.hasOwn(ACTS, s.ac[1])) act(a, s.ac[1]); }
   if (num(s.em?.[0]) > a.seen.em) { a.seen.em = s.em[0]; if (Object.hasOwn(FACES, s.em[1])) emote(a, s.em[1]); }
 }
-function gone(p) { const a = others.get(p.peer); if (!a) return; others.delete(p.peer); scene.remove(a.obj); a.dispose(); a.tag?.remove(); if (enteredAt) line('', `${a.name}님이 나갔습니다`); where(); }
+function gone(p) { const a = others.get(p.peer); if (!a) return; social.gone(p.peer); others.delete(p.peer); scene.remove(a.obj); a.dispose(); a.tag?.remove(); if (enteredAt) line('', `${a.name}님이 나갔습니다`); where(); }
 async function connect() {
   const c = self.claude; if (!c?.use) return setLink('off');
   c.use('user').then(async u => { editable = u ? await u.canEdit().catch(() => false) : false; uid = u ? await u.id().catch(() => null) : null; mineLook(); });
-  c.use('db').then(d => { db = d; if (!d) return; mineLook(); d.doc('world/layout').onSnapshot(s => { if (!s.exists || mode === 'furn' || s.metadata?.hasPendingWrites) return; try { const v = JSON.parse(s.data().json); if (JSON.stringify(v.in) !== JSON.stringify(pack('in'))) setLayout('in', v.in); if (JSON.stringify(v.out) !== JSON.stringify(pack('out'))) setLayout('out', v.out); collide(me.pos); } catch {} }, () => {}); });
+  c.use('db').then(d => { db = d; if (!d) return; mineLook(); d.doc('world/layout').onSnapshot(s => { if (!s.exists || mode === 'furn' || s.metadata?.hasPendingWrites) return; try { const v = JSON.parse(s.data().json), n = okEnv(v.env); if (n.t !== env.t || n.w !== env.w) { env = n; applySky(); } if (JSON.stringify(v.in) !== JSON.stringify(pack('in'))) setLayout('in', v.in); if (JSON.stringify(v.out) !== JSON.stringify(pack('out'))) setLayout('out', v.out); collide(me.pos); } catch {} }, () => {}); });
   c.use('room').then(r => { room = r; if (!r) return setLink('off'); r.onConnection(on => { clearTimeout(dropT); if (on) setLink('on'); else if (link === 'on') dropT = setTimeout(() => setLink('wait'), 2500); }, () => setLink('off')); r.onPeers(ch => { ch.joined.forEach(peer); ch.updated.forEach(peer); ch.left.forEach(gone); }, () => { for (const k of [...others.keys()]) gone({ peer: k }); }); if (S.n) join(); });
 }
 async function mineLook() { if (!db || !uid || localStorage.getItem('puppy.look')) return; const s = await db.doc(`data/users/${uid}/look`).get().catch(() => null); if (s?.exists && !S.n) { const v = s.data(); look = okLook(v.look); dress(); drawFaces(); if (!$('nick').value) $('nick').value = clean(v.name, 8); } }
-const join = () => net.send({ n: S.n, k: { ...look }, z: zone, p: [me.pos.x, me.pos.z, 0, 0], ms: S.ms });
-function where() { const w = $('where'), n = others.size + 1; w.dataset.s = link; w.textContent = (zone === 'in' ? '집 안' : '집 앞') + ' · ' + (link === 'on' ? n + '명' : link === 'off' ? '혼자 놀기' : '연결 중'); }
-$('where').onclick = () => toast(others.size ? '함께 있는 친구: ' + [...others.values()].map(a => a.name + (a.zone === zone ? '' : a.zone === 'in' ? ' (집 안)' : ' (집 앞)')).join(', ') : WHY[link]);
+const join = () => net.send({ n: S.n, k: { ...look }, z: zone, p: [me.pos.x, me.pos.z, 0, 0], ms: S.ms, t0: Date.now(), rec: social.rec() });
+function where() { const w = $('where'), n = others.size + 1; w.dataset.s = link; w.textContent = link === 'on' ? n + '명' : link === 'off' ? '혼자' : '연결 중'; w.setAttribute('aria-label', `이 서버에 ${n}명 접속 중`); }
+$('where').onclick = () => toast(others.size ? `지금 ${others.size + 1}명 접속 중: ` + [me.name, ...[...others.values()].map(a => a.name)].join(', ') : WHY[link]);
 
 // ---------- 친구 초대 (링크) ----------
 $('binv').onclick = async () => {
@@ -341,10 +348,16 @@ $('binv').onclick = async () => {
 
 // ---------- 시작 ----------
 let me;
-$('nameform').addEventListener('submit', e => {
-  e.preventDefault(); const n = clean($('nick').value, 8); if (!n) { $('nick').focus(); $('nick').placeholder = '닉네임을 입력해주세요'; return; }
-  $('nick').blur(); scrollTo(0, 0); store.set('nick', n); S.n = n; naming(me, n); busy = true; $('iris').classList.add('on');
-  setTimeout(() => { $('start').hidden = true; hud.hidden = false; mode = 'play'; me.pos.set(0, 0, -2.9); me.h = 0; camSet(0, .26, 6.2, true); C.dist = 10; camera(0); $('iris').classList.remove('on'); enteredAt = performance.now(); busy = false; join(); where(); announce(`${n}님이 퍼피월드에 입장했습니다`); if (link === 'off') toast(WHY.off); for (const a of others.values()) line('', `${a.name}님이 함께 있어요`); }, 320);
+const social = makeSocial({ $, el, toast, clean, store, net, others, shot, me: () => me, zoneOf: a => a === me ? zone : a.zone, gender: a => (a === me ? look.g : a.L?.g) === 'm' ? '남자' : '여자', where: () => link, closePops });
+// 1 닉네임, 2 성별, 3 입장
+const step = n => { $('nameform').hidden = n !== 1; $('sexform').hidden = n !== 2; if (n === 2) { for (const g of ['f', 'm']) { const b = $('sex' + g); setIcon('basic', b.querySelector('canvas'), g); b.setAttribute('aria-pressed', look.g === g); } } };
+for (const g of ['f', 'm']) $('sex' + g).onclick = () => { look = okLook({ ...look, g }); store.set('look', look); dress(); drawFaces(); step(2); };
+$('sexback').onclick = () => step(1);
+$('nameform').addEventListener('submit', e => { e.preventDefault(); const n = clean($('nick').value, 8); if (!n) { $('nick').focus(); $('nick').placeholder = '닉네임을 입력해주세요'; return; } $('nick').blur(); step(2); });
+$('sexform').addEventListener('submit', e => {
+  e.preventDefault(); const n = clean($('nick').value, 8); if (!n || busy) return;
+  $('nick').blur(); scrollTo(0, 0); store.set('nick', n); S.n = n; me.since = Date.now(); naming(me, n); busy = true; $('iris').classList.add('on');
+  setTimeout(() => { $('start').hidden = true; hud.hidden = false; mode = 'play'; me.pos.set(0, 0, -2.9); me.h = 0; camSet(0, .26, 6.2, true); C.dist = 10; camera(0); $('iris').classList.remove('on'); enteredAt = performance.now(); busy = false; join(); where(); announce(`${n}님이 퍼피월드에 입장했습니다`); if (!store.get('tip', 0)) { store.set('tip', 1); setTimeout(() => toast(matchMedia('(pointer: coarse)').matches ? '화면 왼쪽 아래를 누른 채 끌면 걸어요' : '방향키나 WASD로 걷고, Shift를 누르면 뛰어요'), 1800); } if (link === 'off') toast(WHY.off); for (const a of others.values()) line('', `${a.name}님이 함께 있어요`); }, 320);
 });
 let last = 0, netT = 0, key = '';
 function frame(t) {
@@ -352,7 +365,7 @@ function frame(t) {
   if (mode === 'start') me.h = Math.sin(t / 2600) * .35; else move(dt);
   camera(dt);
   for (const a of others.values()) { a.obj.visible = a.zone === zone && mode !== 'furn' && !!a.to; if (!a.to) continue; const dx = a.to[0] - a.pos.x, dz = a.to[1] - a.pos.z, D = Math.hypot(dx, dz); if (D > 5 || a.zone !== a.lz) { a.pos.x = a.to[0]; a.pos.z = a.to[1]; a.lz = a.zone; } else { const q = 1 - Math.exp(-dt * 8); a.pos.x += dx * q; a.pos.z += dz * q; } a.speed = D > .06 ? Math.max(a.to[3], .8) : 0; if (a.speed) a.h = angLerp(a.h, a.to[2], 1 - Math.exp(-dt * 10)); a.update(dt, cam.position); }
-  me.update(dt, cam.position); clock.value = t / 1000; zones[zone].userData.tick(t / 1000, cam.position); zones.out.userData.clouds.rotation.y = t / 90000;
+  me.update(dt, cam.position); clock.value = t / 1000; sky.tick(C.at, renderer.domElement.height); zones[zone].userData.tick(t / 1000, cam.position); zones.out.userData.clouds.rotation.y = t / 90000;
   renderer.render(scene, cam); tags();
   if (S.n && t - netT > 100) { netT = t; const k = zone + me.pos.x.toFixed(2) + me.pos.z.toFixed(2) + me.speed.toFixed(1); if (k !== key) { key = k; net.pos(); } }
 }
@@ -360,8 +373,8 @@ function frame(t) {
   try {
     await Promise.all([loadAvatars(), document.fonts.load('20px Galmuri', '퍼피월드').catch(() => {})]);
     me = new Avatar(); scene.add(me.obj); await dress(); resize(); naming(me, '');
-    const guest = self.puppyWeb && !(await self.puppyWeb.opened.catch(() => null))?.owner, v = guest ? null : store.get('layout', null); setLayout('in', v?.in || DEFAULTS.in); setLayout('out', v?.out || DEFAULTS.out);
-    connect(); drawFaces(); idb('readonly', s => s.getAll()).then(r => { mine = r || []; dress(); }).catch(() => {});
+    const guest = self.puppyWeb && !(await self.puppyWeb.opened.catch(() => null))?.owner, v = guest ? null : store.get('layout', null); env = okEnv(v?.env); setLayout('in', v?.in || DEFAULTS.in); setLayout('out', v?.out || DEFAULTS.out);
+    connect(); drawFaces(); self.puppyWeb?.opened.then(o => { me.crown = o.owner; naming(me, me.name); social.book(o.book, o.my); }).catch(() => {}); idb('readonly', s => s.getAll()).then(r => { mine = r || []; dress(); }).catch(() => {});
     setZone('in'); renderer.compile(scene, cam); setZone('out'); me.pos.set(0, 0, 1.6); camSet(0, .16, 5, true); $('nick').value = clean(store.get('nick', ''), 8);
     mode = 'start'; camera(0, true); requestAnimationFrame(frame);
     setTimeout(() => { mode = 'start'; $('start').hidden = false; $('load').classList.add('off'); setTimeout(() => { $('load').remove(); clearInterval(self.dotT); }, 550); }, Math.max(0, LOADING_MS - (performance.now() - self.t0)));

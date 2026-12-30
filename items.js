@@ -36,6 +36,9 @@ export const rr = (g, x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h,
 export const base = (g, w, v) => { g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(0, 0, w, w); };
 export const stroke = (g, w, x, y, l, t, a, v, o) => { g.strokeStyle = `rgba(${v},${v},${v},${o})`; g.lineWidth = t; g.lineCap = 'round'; for (const ox of [0, w, -w]) for (const oy of [0, w, -w]) { g.beginPath(); g.moveTo(x + ox, y + oy); g.lineTo(x + ox + Math.cos(a) * l, y + oy + Math.sin(a) * l); g.stroke(); } };
 export const clock = { value: 0 };
+// 시간과 날씨: 그림 캐릭터와 외곽선처럼 조명을 받지 않는 것들에 입히는 색과 안개
+export const air = { tint: { value: new THREE.Vector3(1, 1, 1) }, fogC: { value: new THREE.Vector3(1, 1, 1) }, fogR: { value: new THREE.Vector2(34, 75) } };
+export const AIR = `uniform vec3 tint,fogC;uniform vec2 fogR;vec3 airy(vec3 c){return mix(c*tint,fogC,smoothstep(fogR.x,fogR.y,1./gl_FragCoord.w));}\n`;
 const mats = {}, WARP = { roof: 1.15, brick: .95, leaf: 1.1 };
 export function mat(kind, map) {
   const key = kind + (map ? map.uuid : ''); if (mats[key]) return mats[key];
@@ -64,7 +67,7 @@ float lu=dot(outgoingLight,vec3(.3,.59,.11));outgoingLight=mix(vec3(lu),outgoing
   };
   m.customProgramCacheKey = () => kind + !!map; return mats[key] = m;
 }
-const inkMat = leaf => new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { clk: clock }, vertexShader: `attribute vec3 sm;attribute vec3 color;varying vec3 vC;uniform float clk;void main(){vC=color;vec3 p=position;${leaf ? 'vec4 q0=modelMatrix*vec4(position,1.);float sw=smoothstep(.25,2.2,position.y);p.x+=sin(clk*1.5+q0.x*.8+position.y*1.6)*.035*sw;p.z+=cos(clk*1.2+q0.z*.9+position.y)*.025*sw;' : ''}vec4 v=modelViewMatrix*vec4(p,1.);float w=clamp(-v.z*.0006,.0025,.006);v=modelViewMatrix*vec4(p+sm*w,1.);gl_Position=projectionMatrix*v;}`, fragmentShader: `varying vec3 vC;void main(){gl_FragColor=vec4(pow(vC,vec3(.4545))*vec3(.74,.66,.66),1.);}` });
+const inkMat = leaf => new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { clk: clock, ...air }, vertexShader: `attribute vec3 sm;attribute vec3 color;varying vec3 vC;uniform float clk;void main(){vC=color;vec3 p=position;${leaf ? 'vec4 q0=modelMatrix*vec4(position,1.);float sw=smoothstep(.25,2.2,position.y);p.x+=sin(clk*1.5+q0.x*.8+position.y*1.6)*.035*sw;p.z+=cos(clk*1.2+q0.z*.9+position.y)*.025*sw;' : ''}vec4 v=modelViewMatrix*vec4(p,1.);float w=clamp(-v.z*.0006,.0025,.006);v=modelViewMatrix*vec4(p+sm*w,1.);gl_Position=projectionMatrix*v;}`, fragmentShader: AIR + `varying vec3 vC;void main(){gl_FragColor=vec4(airy(pow(vC,vec3(.4545))*vec3(.74,.66,.66)),1.);}` });
 const INK = [inkMat(false), inkMat(true)];
 const WOODS = new Set(['#cf8a55', '#a4643c', '#8a5231', '#9a6440', '#a5633a', '#f0b47c', '#c17a48', '#d9b48f', '#c98555', '#a5714c', '#7a4b33', '#f2ae72', '#fbdcae', '#e9d3bb', '#b86c3e', '#ffb16f'].map(c => c.toLowerCase()));
 const GLASS = new Set(['#a9def0', '#9fdcdc', '#cfeaf2', '#7cc6cf', '#58b4c4']);

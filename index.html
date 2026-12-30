@@ -42,7 +42,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--pink);outline-o
 /* 화면 위 */
 #hud{position:fixed;inset:0;z-index:10;pointer-events:none}
 #hud>*{pointer-events:auto}
-#where{position:absolute;left:14px;top:calc(14px + var(--st));height:36px;padding:0 14px;border-radius:18px;display:flex;align-items:center;font:13px var(--px)}#where::before{content:"";width:9px;height:9px;border-radius:50%;margin-right:8px;background:#f0b23e}#where[data-s=on]::before{background:#3fb56b}#where[data-s=off]::before{background:#b9a7af}
+#info{position:absolute;left:14px;top:calc(14px + var(--st));display:flex;gap:10px;align-items:center}#bbook{position:relative}#bbook i{position:absolute;right:2px;top:2px;width:11px;height:11px;border-radius:50%;background:#ff4d6d;border:2px solid #fff}
+#where{height:48px;padding:0 16px;border-radius:24px;display:flex;align-items:center;font:14px var(--px)}#where::before{content:"";width:9px;height:9px;border-radius:50%;margin-right:8px;background:#f0b23e}#where[data-s=on]::before{background:#3fb56b}#where[data-s=off]::before{background:#b9a7af}
 #tools claude-share{display:block}
 #tools{position:absolute;right:14px;top:calc(14px + var(--st));display:flex;gap:10px}
 .ic{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;flex:none}
@@ -66,11 +67,10 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--pink);outline-o
 
 .wave{padding:7px 14px}.wave span{display:block;font-size:30px;line-height:1.15;transform-origin:70% 80%;animation:wv .7s ease-in-out infinite alternate}
 
-.wave.dance span{animation:dn .45s ease-in-out infinite alternate}@keyframes dn{from{transform:translate(-3px,1px) rotate(-9deg)}to{transform:translate(3px,-4px) rotate(9deg)}}
 @keyframes wv{from{rotate:-14deg}to{rotate:20deg}}
 
 /* 화면 아래 */
-#stick{position:absolute;left:20px;bottom:calc(84px + var(--sb));width:124px;height:124px;border-radius:50%;touch-action:none}
+#stick{position:fixed;left:20px;top:0;width:124px;height:124px;border-radius:50%;pointer-events:none!important;opacity:0;transition:opacity .15s}#stick.on{opacity:1}
 #stick i{position:absolute;left:35px;top:35px;width:54px;height:54px;border-radius:50%;background:linear-gradient(160deg,#fff,rgba(255,255,255,.55));box-shadow:inset 0 2px 2px #fff,0 4px 12px rgba(80,45,60,.3)}
 #stick.run i{background:linear-gradient(160deg,#ffc4d1,var(--pink))}
 #bar{position:absolute;left:12px;right:12px;bottom:calc(14px + var(--sb));display:flex;gap:8px;align-items:center;max-width:640px;margin:auto}
@@ -82,7 +82,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--pink);outline-o
 #log,#emos,#acts{position:absolute;left:12px;right:12px;bottom:calc(74px + var(--sb));max-width:640px;margin:auto;border-radius:24px}
 #log{height:calc(5*27px + 22px);overflow-y:auto;padding:11px 18px;-webkit-overflow-scrolling:touch;touch-action:pan-y;overscroll-behavior:contain;user-select:text;-webkit-user-select:text}
 #log p{margin:0;line-height:27px;overflow-wrap:anywhere;font-size:15px}#log b{margin-right:7px;color:#b23f62}#log .sys{font:13px/27px var(--px);color:#6d4a78}
-#emos,#acts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:12px}
+#acts{grid-template-columns:repeat(3,1fr)!important}#emos,#acts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:12px}
 #emos button,#acts button{border-radius:16px;background:rgba(255,255,255,.55);min-height:48px;font:13px var(--px);display:grid;justify-items:center;align-content:center;gap:3px;padding:6px 2px}
 #emos canvas{width:62px;height:42px;border-radius:12px}
 .chat #stick,.chat #emos,.chat #acts{display:none}
@@ -102,8 +102,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--pink);outline-o
 #wbody{min-height:118px}
 #add{padding:0 16px}#add label{display:flex;align-items:center;gap:10px;min-height:46px;font-size:15px}#add label span{width:64px}#add label{position:relative}#add input[type=file]{position:absolute;inset:0;opacity:0;width:100%}#add em{font-style:normal;display:flex;align-items:center}#add label:focus-within em{outline:3px solid var(--pink)}#add input[type=text]{flex:1;height:42px;border-radius:14px;border:0;padding:0 12px;font-size:16px;user-select:text;-webkit-user-select:text}
 #iris{position:fixed;inset:0;z-index:30;pointer-events:none;background:#fff;opacity:0;transition:opacity .28s}#iris.on{opacity:1}
-@media (max-height:560px){#stick{bottom:calc(72px + var(--sb));width:104px;height:104px}#stick i{left:25px;top:25px}}
 </style>
+<link rel="stylesheet" href="social.css">
 <script type="importmap">{"imports":{"three":"./three.js"}}</script>
 </head>
 <body>
@@ -120,19 +120,28 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--pink);outline-o
   <form class="glass" id="nameform">
     <label for="nick">닉네임을 정해주세요</label>
     <input id="nick" maxlength="8" autocomplete="off" placeholder="최대 8글자" enterkeyhint="go">
-    <button type="submit">입장</button>
+    <button type="submit">다음</button>
+  </form>
+  <form class="glass" id="sexform" hidden>
+    <label>캐릭터를 골라주세요</label>
+    <div id="sexes">
+      <button type="button" id="sexf"><canvas></canvas><span>여자</span></button>
+      <button type="button" id="sexm"><canvas></canvas><span>남자 <small>임시</small></span></button>
+    </div>
+    <div id="sexgo"><button type="button" id="sexback">뒤로</button><button type="submit">입장</button></div>
   </form>
 </div>
 
 <div id="hud" hidden>
-  <button id="where" class="glass" aria-label="접속 상태"></button>
+  <div id="info"><button id="where" class="glass" aria-label="접속 상태"></button>
+    <button class="ic glass" id="bbook" aria-label="방명록"><svg viewBox="0 0 24 24"><path d="M5 4.500h11.500a2.500 2.500 0 0 1 2.500 2.500v12.500H7.500A2.500 2.500 0 0 1 5 17zM5 17a2.500 2.500 0 0 1 2.500-2.500H19M9 8h6"/></svg><i hidden></i></button></div>
   <div id="tools">
     <button class="ic glass" id="binv" aria-label="친구 초대"><svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="3.600"/><path d="M3.500 20a6.500 6.500 0 0 1 13 0M19 8v6M16 11h6"/></svg></button>
     <button class="ic glass" id="bfur" aria-label="가구 꾸미기"><svg viewBox="0 0 24 24"><path d="M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3"/><path d="M3 12.5a2 2 0 0 1 4 0V14h10v-1.5a2 2 0 0 1 4 0V18H3zM6 18v2M18 18v2"/></svg></button>
     <button class="ic glass" id="bwar" aria-label="옷장"><svg viewBox="0 0 24 24"><path d="M12 9V7.6a2.1 2.1 0 1 0-2.1-2.1"/><path d="m12 9 8.6 6.6A1.4 1.4 0 0 1 19.700 18H4.300a1.400 1.400 0 0 1-.9-2.400z"/></svg></button>
   </div>
   <div id="toast" aria-live="polite"></div>
-  <div id="stick" class="glass" aria-label="이동 조이스틱"><i></i></div>
+  <div id="stick" class="glass" aria-hidden="true"><i></i></div>
   <div id="log" class="glass" hidden></div>
   <div id="emos" class="glass" hidden></div>
   <div id="acts" class="glass" hidden></div>
@@ -143,6 +152,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--pink);outline-o
   </div>
 </div>
 
+<div id="sky" hidden><div class="glass" id="stime" role="group" aria-label="시간"></div><div class="glass" id="swea" role="group" aria-label="날씨"></div></div>
 <div id="furn" class="sheet glass" hidden>
   <div class="head"><h2 id="ftitle">방 꾸미기</h2><button class="pill" id="freset">처음으로</button><button class="pill go" id="fdone">완료</button></div>
   <div id="sel" hidden><b></b><button class="pill" id="srot">돌리기</button><button class="pill" id="scol">색 바꾸기</button><button class="pill" id="sdel">치우기</button></div>
@@ -156,6 +166,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--pink);outline-o
   <div class="row" id="wtab"></div>
   <div id="wbody"></div>
 </div>
+<div id="social"></div>
 <div id="iris"></div>
 <script>
 { // 게임 파일을 받는 동안에도 로딩 화면이 바로 움직이도록 먼저 실행

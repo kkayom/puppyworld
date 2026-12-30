@@ -1,5 +1,6 @@
 // 그림 캐릭터를 3D 월드에 세우는 부분. 시트는 가로 16방향, 세로 동작입니다.
 import * as THREE from 'three';
+import { air, AIR } from './items.js';
 export const ROWS = 7, CW = 224, CH = 352, U = 1.56 / 330;
 const load = (l, src) => new Promise((ok, no) => l.load(src, ok, undefined, no));
 export const tex = {};
@@ -18,12 +19,12 @@ void main(){vUv=uv;
  vec3 o=modelMatrix[3].xyz+vec3(0.,hop,0.);
  vec4 a=projectionMatrix*viewMatrix*vec4(o+R*p.x+C*p.y,1.),u=projectionMatrix*viewMatrix*vec4(o+R*p.x+vec3(0.,p.y,0.),1.);
  a.z=(u.z/u.w-.0004)*a.w;gl_Position=a;}`;
-const FRAG = `uniform sampler2D map,expr;uniform vec2 cell;uniform float ex,exc,dim;uniform vec3 skin;varying vec2 vUv;
+const FRAG = AIR + `uniform sampler2D map,expr;uniform vec2 cell;uniform float ex,exc;uniform vec3 skin;varying vec2 vUv;
 void main(){vec2 q=clamp(vUv,.002,.998);vec4 t=texture2D(map,vec2((cell.x+q.x)/16.,1.-(cell.y+1.-q.y)/7.));
  float a=t.a;vec3 c=t.rgb/max(a,.004);
  if(ex>=0.){vec2 p=vec2((q.x*224.-68.)/92.,((1.-q.y)*352.-54.)/46.);
   if(p.x>0.&&p.x<1.&&p.y>0.&&p.y<1.){vec4 e=texture2D(expr,vec2((exc+p.x)/6.,1.-(ex+p.y)/8.));c=mix(c,e.rgb*mix(vec3(1.),skin,step(.5,e.r)),e.a);}}
- if(a<.3)discard;gl_FragColor=vec4(c*dim,smoothstep(.3,.75,a));}`;
+ if(a<.3)discard;gl_FragColor=vec4(airy(c),smoothstep(.3,.75,a));}`;
 // ---- 옷 입히기: 몸과 옷 그림을 순서대로 겹쳐 캐릭터 시트 한 장으로 굽습니다 ----
 const BAKE = `uniform sampler2D map,mask;uniform vec2 band;uniform float kind,useMask,tintSkin;uniform vec4 hair,top,bot;uniform vec3 skin;varying vec2 vUv;
 void main(){float y=(1.-vUv.y)*7.,r=floor(y),f=(y-r)*352.;if(f<band.x||f>band.x+band.y)discard;
@@ -33,18 +34,13 @@ void main(){float y=(1.-vUv.y)*7.,r=floor(y),f=(y-r)*352.;if(f<band.x||f>band.x+
   c*=mix(vec3(1.),skin,(1.-max(m.r,max(m.g,m.b)))*smoothstep(.35,.6,t.r)*step(t.b+.05,t.r));}
  if(tintSkin>.5)c*=skin;if(tintSkin>1.5)c*=mix(vec3(1.),top.rgb,top.a);
  gl_FragColor=vec4(c*t.a,t.a);}`;
-export const PARTS = { long: 'hair', braid: 'hair', cami: 'top', coat: 'out', blouse: 'out', pleat: 'bot', tier: 'bot', tights: 'leg', warmer: 'sock', knit: 'sock', boots: 'shoe', loafer: 'shoe', bag: 'bag', pack: 'bag', hoop: 'ear' };
+export const PARTS = { long: 'hair', coat: 'out', pleat: 'bot', tights: 'leg', warmer: 'sock', boots: 'shoe', bag: 'bag', hoop: 'ear' };
 // 아래에서 위로 겹치는 순서 [파일, 방식, 피부색 적용]
 function layers(w, own) {
-  const L = [], add = (n, k = 1, s = 0) => L.push([n, k, s]); const { hair, top, out, bot, leg, sock, shoe, bag, ear } = w;
-  if (hair || own) { add('bald_x', 2); if (hair !== 'long') add('bald_p', 1, 1); add('bald_s', 3, 1); if (top !== 'cami' && !out) add('bald_t', 1, 2); }
-  if (top === 'cami') { add('cami_x', 2); add('cami_s', 1, 1); }
-  if (leg) add('tights'); if (sock === 'knit') add('knit');
-  if (shoe) add(shoe + '_x', 2); if (sock === 'warmer') add('warmer'); if (shoe) add(shoe);
-  if (bot === 'tier') add('tier_x', 2); if (bot) add(bot);
-  if (top) add(top); if (out === 'blouse') { if (top) { add('cami_a', 1, 1); add('blouse_x', 2); } add('blouse'); }
-  if (top || bot || out) add('arms', 1, 1); if (top && !out) add('cami_a', 1, 1);
-  if (out === 'coat') { add('coat_x', 2); add('coat'); }
+  const L = [], add = (n, k = 1, s = 0) => L.push([n, k, s]); const { hair, out, bot, leg, sock, shoe, bag, ear } = w;
+  if (hair || own) { add('bald_x', 2); if (hair !== 'long') add('bald_p', 1, 1); add('bald_s', 3, 1); if (!out) add('bald_t', 1, 2); }
+  if (leg) add('tights'); if (shoe) add(shoe + '_x', 2); if (sock) add(sock); if (shoe) add(shoe); if (bot) add(bot);
+  if (bot || out) add('arms', 1, 1); if (out) { add('coat_x', 2); add('coat'); }
   if (bag) add(bag + '_f'); if (hair) add(hair + '_f'); if (ear) add(ear);
   if (own) L.push([own, 1, 0]);
   if (bag) add(bag + '_b', 3); if (hair) add(hair + '_b', 3); return L;
@@ -78,7 +74,7 @@ export class Avatar {
     this.obj = new THREE.Group();
     const f = n => ({ value: n }), q = small ? .5 : 1;
     this.rt = new THREE.WebGLRenderTarget(CW * 16 * q, CH * ROWS * q, { depthBuffer: false, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true }); this.rt.texture.anisotropy = 4;
-    this.u = { map: f(this.rt.texture), expr: f(tex.expr), size: f(new THREE.Vector2(CW * U, CH * U)), cell: f(new THREE.Vector2()), ex: f(-1), exc: f(0), dim: f(1), lean: f(0), sy: f(1), sx: f(1), hop: f(0), skin: f(new THREE.Vector3(1, 1, 1)) };
+    this.u = { map: f(this.rt.texture), expr: f(tex.expr), size: f(new THREE.Vector2(CW * U, CH * U)), cell: f(new THREE.Vector2()), ex: f(-1), exc: f(0), lean: f(0), sy: f(1), sx: f(1), hop: f(0), skin: f(new THREE.Vector3(1, 1, 1)), ...air };
     this.mesh = new THREE.Mesh(quad, new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: VERT, fragmentShader: FRAG, transparent: true }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 5;
     this.sh = new THREE.Mesh(quad, new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })); this.sh.rotation.x = -Math.PI / 2; this.sh.scale.set(.75, .55, 1); this.sh.position.y = .045; this.sh.renderOrder = 4;

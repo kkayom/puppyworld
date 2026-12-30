@@ -12,13 +12,15 @@ const idOf = async pub => b64(await sha(un64(pub))).slice(0, 16);
 
 async function open() {
   let own = ls.get('puppy.own'), asked = (location.hash.match(/^#([\w-]{16})$/) || [])[1];
-  if (!asked && !own) {
+  if (!own) { // 기기마다 열쇠를 하나 갖습니다. 내 파크의 주인 증명과 방명록 서명에 씁니다
     const k = await crypto.subtle.generateKey(EC, true, ['sign', 'verify']), pub = b64(await crypto.subtle.exportKey('raw', k.publicKey));
     own = { id: await idOf(pub), pub, jwk: await crypto.subtle.exportKey('jwk', k.privateKey) }; ls.set('puppy.own', own);
   }
   const id = asked || own.id, owner = own?.id === id;
   if (!asked) history.replaceState(null, '', '#' + id);
-  const signKey = owner ? await crypto.subtle.importKey('jwk', own.jwk, EC, false, ['sign']) : null;
+  const signKey = await crypto.subtle.importKey('jwk', own.jwk, EC, false, ['sign']);
+  const sign = async t => b64(await crypto.subtle.sign(SG, signKey, te.encode(t)));
+  const check = async (pub, sig, t) => { try { return await crypto.subtle.verify(SG, await crypto.subtle.importKey('raw', un64(pub), EC, false, ['verify']), un64(sig), te.encode(t)); } catch { return false; } };
   const key = await crypto.subtle.importKey('raw', await sha('puppy-key:' + id), 'AES-GCM', false, ['encrypt', 'decrypt']);
   const topic = 'puppyworld/' + b64(await sha('puppy-topic:' + id)).slice(0, 24);
   const seal = async o => { const iv = crypto.getRandomValues(new Uint8Array(12)), c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, te.encode(JSON.stringify(o)))), u = new Uint8Array(12 + c.length); u.set(iv); u.set(c, 12); return u; };
@@ -26,20 +28,22 @@ async function open() {
 
   const my = b64(crypto.getRandomValues(new Uint8Array(9))), peers = new Map(), left = new Map(), state = {};
   let seq = 0, peersCb = null, connCb = null, ready = false, timer = 0, lastSent = 0, layT = 0, layCb = null, layNow = null;
+  const crown = owner ? { pub: own.pub, sig: await sign('owner:' + id + ':' + my) } : undefined, crowned = new Map(); // 서버장 증명
+  const isOwner = async m => { if (!m.c || typeof m.c.pub !== 'string') return false; if (!crowned.has(m.i)) crowned.set(m.i, await idOf(m.c.pub).catch(() => '') === id && await check(m.c.pub, m.c.sig, 'owner:' + id + ':' + m.i)); return crowned.get(m.i); };
   const clients = RELAYS.map(u => mqtt.connect(u, { clientId: 'pw_' + my + Math.random().toString(36).slice(2, 6), clean: true, keepalive: 30, reconnectPeriod: 4000, connectTimeout: 10000 }));
   const up = () => clients.some(c => c.connected);
   const out = (t, u, o) => { for (const c of clients) if (c.connected) c.publish(t, u, o); };
-  const post = async extra => { lastSent = Date.now(); const n = ++seq; out(topic, await seal({ i: my, n, p: state, ...extra }), { qos: 0 }); };
+  const post = async extra => { lastSent = Date.now(); const n = ++seq; out(topic, await seal({ i: my, n, p: state, c: crown, ...extra }), { qos: 0 }); };
   const queue = () => { if (!ready || timer) return; timer = setTimeout(() => { timer = 0; post(); }, Math.max(0, 125 - (Date.now() - lastSent))); };
-  const wrap = o => ({ peer: o.i, sameTab: false, presence: o.p });
+  const wrap = o => ({ peer: o.i, sameTab: false, presence: o.p, owner: o.own });
   const drop = i => { const o = peers.get(i); if (!o) return; peers.delete(i); left.set(i, o.n); peersCb?.({ joined: [], updated: [], left: [wrap(o)] }); };
 
   async function hear(u) {
     const m = await unseal(u); if (!m || m.i === my || typeof m.i !== 'string' || !Number.isFinite(m.n) || !m.p || typeof m.p !== 'object') return;
-    const old = peers.get(m.i); if (m.n <= (old?.n ?? left.get(m.i) ?? 0)) return;
+    const own = await isOwner(m), old = peers.get(m.i); if (m.n <= (old?.n ?? left.get(m.i) ?? 0)) return;
     if (m.bye) { if (old) { old.n = m.n; drop(m.i); } else left.set(m.i, m.n); return; }
     if (!old && peers.size >= 30) return;
-    const o = { i: m.i, n: m.n, p: m.p, at: Date.now() }; peers.set(m.i, o);
+    const o = { i: m.i, n: m.n, p: m.p, own, at: Date.now() }; peers.set(m.i, o);
     peersCb?.({ joined: old ? [] : [wrap(o)], updated: old ? [wrap(o)] : [], left: [] });
     if (!old) queue();
   }
@@ -54,10 +58,34 @@ async function open() {
     const t = Date.now(), sig = b64(await crypto.subtle.sign(SG, signKey, te.encode(t + json))), u = await seal({ t, json, pub: own.pub, sig });
     if (one) one.publish(topic + '/home', u, { qos: 1, retain: true }); else out(topic + '/home', u, { qos: 1, retain: true });
   }
+
+  // ---------- 방명록: 글 하나가 중계 서버에 남는 메시지 하나입니다. 다녀간 기기마다 사본을 두고, 서버에서 사라진 글은 다시 올립니다 ----------
+  const bookKey = 'puppy.book.' + id, book = new Map(), kept = new Map(clients.map(c => [c, new Set()])); let bookCb = null, saveB = 0;
+  const line = e => JSON.stringify([id, e.id, e.to || '', e.n, e.t, e.x]), tagB = m => (m.d ? 'x' : '') + (m.d || m.e.id);
+  async function keep(m, fresh) {
+    if (!m || typeof m.pub !== 'string' || typeof m.sig !== 'string') return false; const by = await idOf(m.pub).catch(() => ''), k = m.d || m.e?.id; if (typeof k !== 'string' || !/^[\w-]{12}$/.test(k)) return false;
+    const cur = book.get(k);
+    if (m.d) { if (cur?.m.d || !await check(m.pub, m.sig, 'del:' + id + ':' + k) || (by !== id && cur && cur.by !== by)) return !!cur?.m.d; book.set(k, { m, by }); }
+    else {
+      const e = m.e; if (cur && !(cur.m.d && cur.by !== id && cur.by !== by)) return !cur.m.d;
+      if (typeof e.x !== 'string' || !e.x || e.x.length > 200 || typeof e.n !== 'string' || !e.n || e.n.length > 8 || !Number.isFinite(e.t) || e.t > Date.now() + 6e5 || (e.to && typeof e.to !== 'string') || !await check(m.pub, m.sig, line(e))) return false;
+      if (book.get(k) && !cur) return true; book.set(k, { m, by });
+    }
+    clearTimeout(saveB); saveB = setTimeout(() => { ls.set(bookKey, [...book.values()].map(v => v.m).slice(-400)); bookCb?.(); }, fresh ? 0 : 150); return true;
+  }
+  const putBook = async (m, one) => { const u = await seal(m), t = topic + '/gb/' + (m.d || m.e.id), o = { qos: 1, retain: true }; if (one) one.publish(t, u, o); else out(t, u, o); };
+  for (const m of ls.get(bookKey) || []) await keep(m);
+  const refill = c => setTimeout(() => { if (c.connected) for (const v of book.values()) if (!kept.get(c).has(tagB(v.m))) putBook(v.m, c); }, 6000);
+  const guestbook = {
+    me: own.id, owner, on(f) { bookCb = f; f(); },
+    list: () => [...book.values()].filter(v => !v.m.d).map(v => ({ ...v.m.e, by: v.by, crown: v.by === id })).sort((a, b) => a.t - b.t),
+    async add(n, x, to) { const e = { id: b64(crypto.getRandomValues(new Uint8Array(9))), n, t: Date.now(), x }; if (to) e.to = to; const m = { e, pub: own.pub, sig: await sign(line(e)) }; await keep(m, true); await putBook(m); return up(); },
+    async del(k) { const m = { d: k, pub: own.pub, sig: await sign('del:' + id + ':' + k) }; await keep(m, true); await putBook(m); },
+  };
   for (const c of clients) {
-    c.on('connect', () => { c.subscribe([topic, topic + '/home'], () => { if (ready) post(); }); const v = ls.get('puppy.layout'); if (owner && v) sendLayout(JSON.stringify(v), c); connCb?.(true); });
+    c.on('connect', () => { kept.get(c).clear(); refill(c); c.subscribe([topic, topic + '/home', topic + '/gb/+'], () => { if (ready) post(); }); const v = ls.get('puppy.layout'); if (owner && v) sendLayout(JSON.stringify(v), c); connCb?.(true); });
     c.on('close', () => connCb?.(up())); c.on('error', () => {});
-    c.on('message', (t, u) => { (t === topic ? hear(new Uint8Array(u)) : hearLayout(new Uint8Array(u))).catch(() => {}); });
+    c.on('message', (t, u) => { (t === topic ? hear(new Uint8Array(u)) : t.endsWith('/home') ? hearLayout(new Uint8Array(u)) : unseal(new Uint8Array(u)).then(m => { if (t !== topic + '/gb/' + (m.d || m.e?.id)) return; kept.get(c).add(tagB(m)); return keep(m); })).catch(() => {}); });
   }
   setInterval(() => { const now = Date.now(); if (ready && now - lastSent > 3500) post(); for (const o of [...peers.values()]) if (now - o.at > 14000) drop(o.i); }, 1500);
   addEventListener('pagehide', () => { if (ready) post({ bye: 1 }); });
@@ -65,7 +93,7 @@ async function open() {
 
   const link = location.origin + location.pathname + '#' + id;
   return {
-    owner, link,
+    owner, link, my, book: guestbook,
     room: { presence: async p => { Object.assign(state, p); if (state.n) ready = true; queue(); }, onPeers(f) { peersCb = f; if (peers.size) f({ joined: [...peers.values()].map(wrap), updated: [], left: [] }); }, onConnection(f) { connCb = f; f(up()); } },
     user: { canEdit: async () => owner, id: async () => null },
     db: { doc: () => ({ set: async v => sendLayout(v.json), get: async () => ({ exists: false }), onSnapshot(f) { layCb = f; if (layNow) f(shot(layNow)); } }) },
@@ -74,5 +102,5 @@ async function open() {
 const opened = open(); opened.catch(e => console.error(e));
 // 주소의 파크 번호가 바뀌면 그 파크로 새로 들어갑니다
 addEventListener('hashchange', () => location.reload());
-self.puppyWeb = { opened, why: { wait: '친구들과 연결하는 중이에요', on: '연결됐어요. 친구 초대 버튼으로 링크를 보내보세요', off: '연결하지 못했어요. 새로고침해주세요' } };
+self.puppyWeb = { opened, why: { wait: '친구들과 연결하는 중이에요', on: '지금은 나 혼자예요. 친구 초대 버튼으로 링크를 보내보세요', off: '연결하지 못했어요. 새로고침해주세요' } };
 self.claude = { use: async n => (await opened.catch(() => null))?.[n] ?? null };

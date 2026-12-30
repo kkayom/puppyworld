@@ -17,6 +17,11 @@ export const SONGS = [
   ['4Mpl9b4soNq6nILUkDTZZv', 'TTL', '티아라, 초신성'],
   ['34oRc4INwO7000LJUQLy5X', 'I Need A Girl', '태양, G-DRAGON'],
   ['3lezH4ocsAaxqVGL8E0pS4', '누난 너무 예뻐 (Replay)', '샤이니'],
+  ['2FAPwLifwVuaXP3wb0XbN0', '알고있나요', '썸데이'],
+  ['7aZm9Uq1lesRJCpv4tWQks', '광대', '리쌍, BMK'],
+  ['1LEFcxMnXaGUjju70YDEY0', '첫사랑', '태사비애, Baby G'],
+  ['7BjXkHPzhA4WEKLx1otfKy', '잊혀지다', '원써겐, 주보라'],
+  ['6ibnWvR1KJG8TX3hcyXNfU', '이별후애', '원써겐, 주보라'],
 ];
 export function makeBgm({ holder, state, first = 0 }) {
   let c = null, i = SONGS[first] ? first : 0, playing = false, want = false, last = 0, asked = 0; const uri = k => 'spotify:track:' + SONGS[k][0], tell = () => state({ playing, song: i, ready: !!c });

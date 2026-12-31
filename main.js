@@ -183,6 +183,8 @@ function pop(a, node, ms) { const b = tagOf(a).children[1]; b.append(node); cons
 const bubble = (a, text) => pop(a, el('div', 'bub glass', text), BUBBLE_MS);
 const MARK = { smile: '♪', wink: '♥', wow: '!', sad: 'ㅠㅠ', angry: '#', shy: '♡', sleepy: 'zZ' };
 const emote = (a, n) => { a.face(EXPR.indexOf(n)); if (a.speed < .15) a.h = Math.atan2(cam.position.x - a.pos.x, cam.position.z - a.pos.z); for (const o of tagOf(a).children[1].querySelectorAll('.emo')) o.remove(); pop(a, (() => { const d = el('div', 'bub glass emo', n === 'angry' ? '' : MARK[n]); if (n === 'angry') d.append(pixel('angry', 'vein')); return d; })(), 3200); };
+// 버튼을 누르면 뾱. 전등 스위치는 딸깍 소리가 따로 있습니다
+document.addEventListener('click', e => { const b = e.target.closest?.('button'); if (b && b.id !== 'blamp') snd.play('pop'); }, true);
 const v3 = new THREE.Vector3();
 function tags() {
   for (const a of [me, ...others.values()]) {

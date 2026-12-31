@@ -133,3 +133,6 @@ body[data-time=dawn] .ic.on,body[data-time=night] .ic.on{background:var(--pink)}
 #start #sexes button{height:58px;padding:0;place-content:center;font-size:17px}
 .pf .ren:not(form){display:inline-flex;align-items:center;gap:7px;height:40px;padding:0 14px;border-radius:20px;font:19px var(--px);color:inherit}.pf .ren:not(form)>svg{width:16px;height:16px;fill:none;stroke:#c93e64;stroke-width:2.2;stroke-linejoin:round}.pf h2{width:100%;text-align:center}
 body[data-time] #hud .ic.on{background:var(--pink);color:#fff}
+/* 키보드가 떠 있을 때 */
+.kb #gl,.kb #hud,.kb #tags{top:var(--vt);bottom:auto;height:var(--vh)}.kb #toast{top:calc(var(--vt) + 10px)}.kb #info,.kb #tools,.kb #blamp{opacity:0;visibility:hidden;translate:0 -12px}
+.kb #bar{bottom:8px}.kb #bar>.ic{display:none}.kb #log{bottom:66px;height:auto;max-height:86px;padding:6px 16px;border-radius:20px}.kb #log p{line-height:24px}.kb #log .sys{line-height:24px}

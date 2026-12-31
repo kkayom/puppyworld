@@ -209,7 +209,7 @@ export function makeSocial(X) {
       c.append(btn('more', '댓글 달기', () => { setReply(e); $('binput').focus(); })); g.append(c); } M.append(g); }
     if (!roots.length) M.append(el('p', 'empty', '아직 글이 없어요. 첫 방명록을 남겨보세요')); M.scrollTop = low ? M.scrollHeight : top;
   }
-  const vv = self.visualViewport, fit = () => { if (!panel || !vv) return; const kb = innerHeight - vv.height > 120; panel.style.top = kb ? vv.offsetTop + 8 + 'px' : ''; panel.style.bottom = 'auto'; panel.style.height = kb ? vv.height - 16 + 'px' : ''; if (!kb) panel.style.bottom = ''; const M = $('bmsgs'); if (kb && !reply && !edit) M.scrollTop = M.scrollHeight; }; vv?.addEventListener('resize', fit); vv?.addEventListener('scroll', fit);
+  const vv = self.visualViewport, fit = () => { if (!panel || !vv) return; const kb = document.documentElement.clientHeight - vv.height > 120; panel.style.top = kb ? vv.offsetTop + 8 + 'px' : ''; panel.style.bottom = 'auto'; panel.style.height = kb ? vv.height - 16 + 'px' : ''; if (!kb) panel.style.bottom = ''; const M = $('bmsgs'); if (kb && !reply && !edit) M.scrollTop = M.scrollHeight; }; vv?.addEventListener('resize', fit); vv?.addEventListener('scroll', fit);
   const closeBook = () => { clearTimeout(hold); closeMenu(); closePhoto(); closePad(); fresh(); panel?.remove(); panel = null; album = false; reply = edit = null; $('bbook').classList.remove('on'); $('bbook').setAttribute('aria-expanded', false); fresh(); };
   // 방명록 밖을 누르면 닫힙니다 (아이콘은 자기가 열고 닫습니다)
   document.addEventListener('pointerdown', e => { if (menu && !menu.contains(e.target)) closeMenu(); if (panel && !photo?.contains(e.target) && !panel.contains(e.target) && !$('bbook').contains(e.target)) closeBook(); }, true);

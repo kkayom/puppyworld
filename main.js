@@ -46,8 +46,15 @@ function setZone(z) {
   const s = z === 'in' ? 7 : 15, c = sun.shadow.camera; c.left = c.bottom = -s; c.right = c.top = s; c.near = 1; c.far = 60; c.updateProjectionMatrix();
   applySky(); where();
 }
-const resize = () => { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };
+// 휴대폰 키보드가 올라오면 화면을 남은 자리에 맞춰 줄입니다. 그래야 캐릭터가 가려지거나 밀려나지 않습니다
+const vv = self.visualViewport, KB = { on: false, top: 0, h: 0 }, VH = () => KB.on ? KB.h : innerHeight;
+const resize = () => { const w = innerWidth, h = VH(); renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };
 addEventListener('resize', resize);
+function keyboard() {
+  if (!vv) return; const full = document.documentElement.clientHeight, on = document.activeElement === $('msg') && full - vv.height > 120, h = Math.round(vv.height), top = Math.round(vv.offsetTop), root = document.documentElement; if (!on && !KB.on) return;
+  const grew = on !== KB.on || h !== KB.h; KB.on = on; KB.h = h; KB.top = top; root.classList.toggle('kb', on); root.style.setProperty('--vt', top + 'px'); root.style.setProperty('--vh', h + 'px'); if (!grew) return; resize(); camera(0, false); renderer.render(scene, cam); $('log').scrollTop = 1e6;
+}
+vv?.addEventListener('resize', keyboard); vv?.addEventListener('scroll', keyboard); for (const n of ['focusin', 'focusout']) document.addEventListener(n, () => { for (const t of [0, 150, 400, 800]) setTimeout(keyboard, t); });
 
 // ---------- 가구 배치 ----------
 const half = (id, r) => { const i = ITEMS[id]; return r % 2 ? [i.d / 2, i.w / 2] : [i.w / 2, i.d / 2]; };
@@ -98,8 +105,8 @@ function camera(dt, now) {
   if (zone === 'out') for (let s = .5; s < d; s += .25) { const x = C.at.x + dir.x * s, y = C.at.y + dir.y * s, z = C.at.z + dir.z * s; if (Math.abs(x) < HOUSE.x + .5 && z < HOUSE.z1 + .35 && z > HOUSE.z0 - .3 && y < 5.6 - Math.abs(z + 7.05) * .9) { d = Math.max(.9, s - .3); break; } }
   cam.position.copy(C.at).addScaledVector(dir, d); cam.position.y = Math.max(zone === 'in' ? .2 : THREE.MathUtils.lerp(.2, -20, THREE.MathUtils.smoothstep(Math.hypot(cam.position.x, cam.position.z - .75), 16, 22)), cam.position.y); // 섬 밖으로 물러나면 섬 아래쪽까지 볼 수 있습니다
   cam.lookAt(C.at); if (C.pitch < low) cam.rotateX(low - C.pitch);
-  const lift = mode === 'ward' ? .2 : mode === 'furn' ? .15 : mode === 'start' ? .06 : 0; C.lift += (lift - C.lift) * (now ? 1 : slow);
-  if (C.lift > .001) cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * C.lift, innerWidth, innerHeight); else if (cam.view) cam.clearViewOffset();
+  const lift = mode === 'ward' ? .2 : mode === 'furn' ? .15 : mode === 'start' ? .06 : KB.on ? .08 : 0; C.lift += (lift - C.lift) * (now ? 1 : slow);
+  if (C.lift > .001) cam.setViewOffset(innerWidth, VH(), 0, VH() * C.lift, innerWidth, VH()); else if (cam.view) cam.clearViewOffset();
   cam.updateMatrixWorld();
   // 옷장에서는 캐릭터 앞을 가리는 가구를 잠깐 숨깁니다
   for (const it of items[zone]) { let v = true; if (mode === 'ward') { const x = it.x - me.pos.x, z = it.z - me.pos.z, f = x * dir.x + z * dir.z, s = Math.abs(x * dir.z - z * dir.x); v = !(f > -.2 && s < 1.9 && !ITEMS[it.id].flat); } it.o.visible = v; }
@@ -107,7 +114,7 @@ function camera(dt, now) {
 }
 const ptr = new Map(), tap = new Map(); let pinch = 0, drag = null;
 const gl = $('gl'), ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit3 = new THREE.Vector3();
-const aim = e => { ndc.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2); ray.setFromCamera(ndc, cam); };
+const aim = e => { ndc.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / VH() * 2); ray.setFromCamera(ndc, cam); };
 // 가구를 3초쯤 꾹 누르면 그 가구를 고른 채 배치 모드로 들어갑니다. 누르는 동안 손가락 둘레에 동그라미가 차오릅니다
 let press = null; const holdR = $('holdr'), unpress = () => { if (!press) return; clearTimeout(press.a); clearTimeout(press.b); press = null; holdR.classList.remove('on'); };
 const itemAt = e => { aim(e); let o = ray.intersectObjects(layers[zone].children, true).find(h => h.object.visible)?.object; while (o && !o.userData.it) o = o.parent; return o?.userData.it; };
@@ -117,11 +124,12 @@ function pressStart(e) {
 }
 gl.addEventListener('contextmenu', e => e.preventDefault());
 gl.addEventListener('pointerdown', e => {
+  if (KB.on) { $('msg').blur(); return; } // 키보드가 떠 있을 때 빈 곳을 누르면 채팅을 닫습니다
   if (press) unpress(); else pressStart(e);
   gl.setPointerCapture(e.pointerId); tap.set(e.pointerId, [e.clientX, e.clientY, e.timeStamp]); social.closeWho();
   // 터치로 화면 왼쪽 아래를 끌면 그 자리에 조이스틱이 나옵니다. 두 손가락이면 확대, 축소입니다
   if (J.id !== null && !J.live) { ptr.set(J.id, [J.ox, J.oy]); J.id = null; }
-  else if (mode === 'play' && e.pointerType === 'touch' && J.id === null && !ptr.size && e.clientX < innerWidth * .55 && e.clientY > innerHeight * .45) { J.id = e.pointerId; J.ox = e.clientX; J.oy = e.clientY; J.live = false; if (document.activeElement === $('msg')) $('msg').blur(); closePops(); return; }
+  else if (mode === 'play' && e.pointerType === 'touch' && J.id === null && !ptr.size && e.clientX < innerWidth * .55 && e.clientY > VH() * .45) { J.id = e.pointerId; J.ox = e.clientX; J.oy = e.clientY; J.live = false; if (document.activeElement === $('msg')) $('msg').blur(); closePops(); return; }
   ptr.set(e.pointerId, [e.clientX, e.clientY]); if (document.activeElement === $('msg')) $('msg').blur(); closePops();
   if (ptr.size === 2) { const [a, b] = [...ptr.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); if (drag) dropItem(); }
   else if (mode === 'furn') { aim(e); const h = ray.intersectObjects(layers[zone].children, true)[0]; let o = h && h.object; while (o && !o.userData.it) o = o.parent; if (F.sel?.id === 'sign' && !F.sel.sid && o?.userData.it !== F.sel) $('signt').blur(); else if (o && !canTouch(o.userData.it)) { select(null); if (o.userData.it.id === 'sign') toast('다른 사람이 세운 표지판이에요'); } else if (o && o.userData.it.id === 'sign' && !mineSign(o.userData.it)) select(o.userData.it); else if (o) { const it = o.userData.it; select(it); ground.constant = -it.y; ray.ray.intersectPlane(ground, hit3); drag = { it, dx: it.x - hit3.x, dz: it.z - hit3.z, ok: [it.x, it.z] }; } else select(null); }
@@ -143,16 +151,16 @@ for (const n of ['gesturestart', 'gesturechange']) document.addEventListener(n, 
 // ---------- 조이스틱 ----------
 const J = { x: 0, y: 0, id: null, live: false }, stick = $('stick'), knob = stick.firstElementChild, keys = new Set();
 const jset = (x, y) => { const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } J.x = x; J.y = y; knob.style.transform = `translate(${x * 38}px,${y * 38}px)`; stick.classList.toggle('run', Math.hypot(x, y) > .68); };
-const jm = e => { const dx = e.clientX - J.ox, dy = e.clientY - J.oy; if (!J.live) { if (Math.hypot(dx, dy) < 8) return; J.live = true; const r = 62; stick.style.left = clamp(J.ox - r, 8, innerWidth - 2 * r - 8) + 'px'; stick.style.top = clamp(J.oy - r, 8, innerHeight - 2 * r - 8) + 'px'; stick.classList.add('on'); } jset(dx / 46, dy / 46); };
+const jm = e => { const dx = e.clientX - J.ox, dy = e.clientY - J.oy; if (!J.live) { if (Math.hypot(dx, dy) < 8) return; J.live = true; const r = 62; stick.style.left = clamp(J.ox - r, 8, innerWidth - 2 * r - 8) + 'px'; stick.style.top = clamp(J.oy - r, 8, VH() - 2 * r - 8) + 'px'; stick.classList.add('on'); } jset(dx / 46, dy / 46); };
 const jend = () => { J.id = null; J.live = false; stick.classList.remove('on'); jset(0, 0); };
 addEventListener('keydown', e => { if (e.target.matches('input') || social.open()) return; keys.add(e.code); if (e.code === 'Enter' && mode === 'play') { e.preventDefault(); $('msg').focus(); } }); addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => { keys.clear(); jend(); });
 // 화면에서 누른 자리에 있는 캐릭터 찾기
 function pick(x, y) {
   let best = null, near = 1e9;
-  for (const a of [me, ...others.values()]) { if (!a.obj.visible) continue; v3.copy(a.pos); v3.y += .8; const D = cam.position.distanceTo(v3); v3.project(cam); if (v3.z > 1) continue; const s = innerHeight / (2 * Math.tan(cam.fov * Math.PI / 360) * D), X = (v3.x + 1) / 2 * innerWidth, Y = (1 - v3.y) / 2 * innerHeight; if (Math.abs(x - X) < Math.max(24, s * .34) && Math.abs(y - Y) < Math.max(34, s * .86) && D - (a === me ? 0 : .6) < near) { near = D - (a === me ? 0 : .6); best = a; } }
+  for (const a of [me, ...others.values()]) { if (!a.obj.visible) continue; v3.copy(a.pos); v3.y += .8; const D = cam.position.distanceTo(v3); v3.project(cam); if (v3.z > 1) continue; const s = VH() / (2 * Math.tan(cam.fov * Math.PI / 360) * D), X = (v3.x + 1) / 2 * innerWidth, Y = (1 - v3.y) / 2 * VH(); if (Math.abs(x - X) < Math.max(24, s * .34) && Math.abs(y - Y) < Math.max(34, s * .86) && D - (a === me ? 0 : .6) < near) { near = D - (a === me ? 0 : .6); best = a; } }
   const pt = petAt(x, y, near + .3); if (pt >= 0) { love(pt); return net.send({ pt: [++S.id, pt] }); }
   aim({ clientX: x, clientY: y }); const hit = ray.intersectObjects(layers[zone].children, true).find(h => h.object.visible); let o = hit?.object; while (o && !o.userData.it) o = o.parent; let it = o?.userData.it, d = 38; const tap = it && /mailbox|sign|moon/.test(it.id); if (best && !(tap && hit.distance < near)) return social.who(best); // 앞에 선 표지판과 우체통이 뒤에 있는 캐릭터보다 먼저입니다
-  if (!tap) for (const q of items[zone]) if (/mailbox|sign|moon/.test(q.id)) { v3.set(q.x, q.y + ({ sign: .5, moon: .29 }[q.id] || .85), q.z).project(cam); const k = Math.hypot((v3.x + 1) / 2 * innerWidth - x, (1 - v3.y) / 2 * innerHeight - y); if (v3.z < 1 && k < d) { d = k; it = q; } }
+  if (!tap) for (const q of items[zone]) if (/mailbox|sign|moon/.test(q.id)) { v3.set(q.x, q.y + ({ sign: .5, moon: .29 }[q.id] || .85), q.z).project(cam); const k = Math.hypot((v3.x + 1) / 2 * innerWidth - x, (1 - v3.y) / 2 * VH() - y); if (v3.z < 1 && k < d) { d = k; it = q; } }
   if (it?.id === 'mailbox') social.openBook(); else if (it?.id === 'moon') moonTap(it); else if (it?.id === 'sign') note(it); // 우체통은 방명록, 표지판은 적힌 글
 }
 let busy = false;
@@ -170,7 +178,7 @@ function move(dt) {
 function go(z) {
   busy = true; $('iris').classList.add('on');
   setTimeout(() => {
-    setZone(z); if (z === 'in') { me.pos.set(-2.75, 0, DOORZ); me.h = Math.PI / 2; camSet(Math.PI / 4, .6, innerWidth < innerHeight ? 27 : 17, true); setTimeout(() => { if (zone === 'in' && mode === 'play') { C.tDist = 9.5; C.tPitch = .5; } }, 1500); }
+    setZone(z); if (z === 'in') { me.pos.set(-2.75, 0, DOORZ); me.h = Math.PI / 2; camSet(Math.PI / 4, .6, innerWidth < VH() ? 27 : 17, true); setTimeout(() => { if (zone === 'in' && mode === 'play') { C.tDist = 9.5; C.tPitch = .5; } }, 1500); }
     else { me.pos.set(0, 0, -3); me.h = 0; camSet(0, .3, 6.6, true); }
     me.speed = 0; camera(0, true); $('iris').classList.remove('on'); setTimeout(() => busy = false, 250);
   }, 300);
@@ -189,7 +197,7 @@ const v3 = new THREE.Vector3();
 function tags() {
   for (const a of [me, ...others.values()]) {
     const t = tagOf(a), on = a.obj.visible && mode !== 'start' && mode !== 'load' && mode !== 'ward'; let ok = false;
-    if (on) { v3.copy(a.pos); v3.y += .02; v3.project(cam); const x = (v3.x + 1) / 2 * innerWidth, y = (1 - v3.y) / 2 * innerHeight; ok = v3.z < 1; if (ok) { t.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; const s = innerHeight / (2 * Math.tan(cam.fov * Math.PI / 360) * cam.position.distanceTo(a.pos)); const up = -(1.68 + a.hop) * s; t.style.setProperty('--h', Math.round(-up) + 'px'); const b = t.children[1], w = b.offsetWidth / 2 + 8; const lift = Math.min(-up - 6, y - 82); t.firstChild.style.bottom = lift + 'px'; b.style.bottom = lift + 21 + 'px'; // 머리 위에 닉네임, 그 위에 말풍선
+    if (on) { v3.copy(a.pos); v3.y += .02; v3.project(cam); const x = (v3.x + 1) / 2 * innerWidth, y = (1 - v3.y) / 2 * VH(); ok = v3.z < 1; if (ok) { t.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; const s = VH() / (2 * Math.tan(cam.fov * Math.PI / 360) * cam.position.distanceTo(a.pos)); const up = -(1.68 + a.hop) * s; t.style.setProperty('--h', Math.round(-up) + 'px'); const b = t.children[1], w = b.offsetWidth / 2 + 8; const lift = Math.min(-up - 6, y - 82); t.firstChild.style.bottom = lift + 'px'; b.style.bottom = lift + 21 + 'px'; // 머리 위에 닉네임, 그 위에 말풍선
       b.style.marginLeft = clamp(0, w - x, innerWidth - w - x) + 'px'; } }
     t.style.display = ok ? '' : 'none'; if (social.at() === a) social.place(ok, t);
   }
@@ -211,8 +219,8 @@ const born = new THREE.Vector3(); function again() { if (busy || mode !== 'play'
 // ---------- 고양이와 강아지: 누르면 하트 말풍선이 뜨고, 다른 사람에게도 보입니다 ----------
 const pets = makePets(scene, collide);
 function love(i) { const p = pets.list[i]; if (!p) return; pets.love(i); p.tag?.remove(); clearTimeout(p.off); const t = p.tag = el('div', 'tag'), h = el('div', 'top'), b = el('div', 'bub glass heart'); b.append(pixel('h')); h.append(b); t.append(h); $('tags').append(t); p.off = setTimeout(() => { b.classList.add('bye'); setTimeout(() => { t.remove(); if (p.tag === t) p.tag = null; }, 800); }, 2600); }
-function petTags() { for (const p of pets.list) if (p.tag) { v3.copy(p.pos); v3.y += .62; v3.project(cam); const ok = p.g.visible && v3.z < 1; p.tag.style.display = ok ? '' : 'none'; if (ok) p.tag.style.transform = `translate(${((v3.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - v3.y) / 2 * innerHeight).toFixed(1)}px)`; } }
-function petAt(x, y, near) { let b = -1, m = 1e9; pets.list.forEach((p, i) => { if (!p.g.visible) return; v3.copy(p.pos); v3.y += .28; const D = cam.position.distanceTo(v3); v3.project(cam); if (v3.z > 1 || D > near) return; const s = innerHeight / (2 * Math.tan(cam.fov * Math.PI / 360) * D), k = Math.hypot((v3.x + 1) / 2 * innerWidth - x, (1 - v3.y) / 2 * innerHeight - y); if (k < Math.max(26, s * .36) && k < m) { m = k; b = i; } }); return b; }
+function petTags() { for (const p of pets.list) if (p.tag) { v3.copy(p.pos); v3.y += .62; v3.project(cam); const ok = p.g.visible && v3.z < 1; p.tag.style.display = ok ? '' : 'none'; if (ok) p.tag.style.transform = `translate(${((v3.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - v3.y) / 2 * VH()).toFixed(1)}px)`; } }
+function petAt(x, y, near) { let b = -1, m = 1e9; pets.list.forEach((p, i) => { if (!p.g.visible) return; v3.copy(p.pos); v3.y += .28; const D = cam.position.distanceTo(v3); v3.project(cam); if (v3.z > 1 || D > near) return; const s = VH() / (2 * Math.tan(cam.fov * Math.PI / 360) * D), k = Math.hypot((v3.x + 1) / 2 * innerWidth - x, (1 - v3.y) / 2 * VH() - y); if (k < Math.max(26, s * .36) && k < m) { m = k; b = i; } }); return b; }
 $('chat').addEventListener('submit', e => { e.preventDefault(); const t = clean(msg.value, 60); if (/^\/?다시\s*등장!*$/.test(t)) { msg.value = ''; msg.blur(); return again(); } if (t && !social.say(t)) return; msg.value = ''; if (!t) return; bubble(me, t); line(me.name, t); net.say(t); });
 function closePops() { $('emos').hidden = $('acts').hidden = true; $('bemo').classList.remove('on'); $('bact').classList.remove('on'); if (!log.hidden && document.activeElement !== msg) closeChat(); }
 const popup = (b, p) => $(b).addEventListener('click', () => { const h = $(p).hidden; msg.blur(); closeChat(); closePops(); $(p).hidden = !h; $(b).classList.toggle('on', h); });
@@ -279,10 +287,10 @@ $('signf').onsubmit = e => { e.preventDefault(); const it = F.sel, t = clean($('
 // 가까이 가거나 누르면 글이 말풍선으로 잠깐 뜹니다
 function note(it) { if (!it.text) return; it.tag?.remove(); clearTimeout(it.off); const t = it.tag = el('div', 'tag'), h = el('div', 'top'), b = el('div', 'bub glass note', it.text); if (it.name) b.append(el('small', '', it.name)); h.append(b); t.append(h); $('tags').append(t); it.off = setTimeout(() => { b.classList.add('bye'); setTimeout(() => { t.remove(); if (it.tag === t) it.tag = null; }, 800); }, 5000); }
 // 말풍선이 캐릭터와 겹치면 비쳐 보이게 합니다
-const v4 = new THREE.Vector3(); function faint(h, x, y) { const w = h.offsetWidth / 2, t = h.offsetHeight; let on = false; for (const a of [me, ...others.values()]) { if (on || !a.obj.visible) continue; v4.copy(a.pos); v4.y += .82; const s = innerHeight / (2 * Math.tan(cam.fov * Math.PI / 360) * cam.position.distanceTo(v4)); v4.project(cam); if (v4.z > 1) continue; on = Math.abs((v4.x + 1) / 2 * innerWidth - x) < w + s * .2 && Math.abs((1 - v4.y) / 2 * innerHeight - (y - t / 2)) < t / 2 + s * .78; } h.classList.toggle('faint', on); }
+const v4 = new THREE.Vector3(); function faint(h, x, y) { const w = h.offsetWidth / 2, t = h.offsetHeight; let on = false; for (const a of [me, ...others.values()]) { if (on || !a.obj.visible) continue; v4.copy(a.pos); v4.y += .82; const s = VH() / (2 * Math.tan(cam.fov * Math.PI / 360) * cam.position.distanceTo(v4)); v4.project(cam); if (v4.z > 1) continue; on = Math.abs((v4.x + 1) / 2 * innerWidth - x) < w + s * .2 && Math.abs((1 - v4.y) / 2 * VH() - (y - t / 2)) < t / 2 + s * .78; } h.classList.toggle('faint', on); }
 function notes() {
   for (const z of ['in', 'out']) for (const it of items[z]) { if (it.id !== 'sign') continue; const d = z === zone && mode === 'play' ? Math.hypot(it.x - me.pos.x, it.z - me.pos.z) : 9; if (d < 1.25 && !it.near) { it.near = true; note(it); } else if (d > 1.7) it.near = false;
-    if (it.tag) { let ok = z === zone && mode === 'play'; if (ok) { v3.set(it.x, it.y + .84, it.z).project(cam); ok = v3.z < 1; const x = (v3.x + 1) / 2 * innerWidth, h = it.tag.firstChild, w = h.offsetWidth / 2 + 8; faint(h, clamp(x, w, Math.max(w, innerWidth - w)), Math.max(h.offsetHeight + 66, (1 - v3.y) / 2 * innerHeight)); it.tag.style.transform = `translate(${x.toFixed(1)}px,${Math.max(h.offsetHeight + 66, (1 - v3.y) / 2 * innerHeight).toFixed(1)}px)`; h.style.marginLeft = clamp(0, w - x, innerWidth - w - x) + 'px'; } it.tag.style.display = ok ? '' : 'none'; } }
+    if (it.tag) { let ok = z === zone && mode === 'play'; if (ok) { v3.set(it.x, it.y + .84, it.z).project(cam); ok = v3.z < 1; const x = (v3.x + 1) / 2 * innerWidth, h = it.tag.firstChild, w = h.offsetWidth / 2 + 8; faint(h, clamp(x, w, Math.max(w, innerWidth - w)), Math.max(h.offsetHeight + 66, (1 - v3.y) / 2 * VH())); it.tag.style.transform = `translate(${x.toFixed(1)}px,${Math.max(h.offsetHeight + 66, (1 - v3.y) / 2 * VH()).toFixed(1)}px)`; h.style.marginLeft = clamp(0, w - x, innerWidth - w - x) + 'px'; } it.tag.style.display = ok ? '' : 'none'; } }
 }
 function newItem(id) {
   if (id === 'sign') return newSign();
@@ -296,14 +304,14 @@ $('bfur').onclick = () => openFurn();
 function openFurn(pick) {
   if (!editable && !board) return toast('표지판을 불러오는 중이에요'); // 손님은 표지판만 세울 수 있습니다
   closePops(); jset(0, 0); mode = 'furn'; F.back = [C.tYaw, C.tPitch, C.tDist]; const q = pick || me.pos; F.at.set(zone === 'in' ? 0 : clamp(q.x, -8, 8), 0, zone === 'in' ? 0 : clamp(q.z, -2, 8));
-  const tall = innerWidth < innerHeight; camSet(zone === 'in' ? Math.PI / 4 : 0, .72, zone === 'in' ? (tall ? 29 : 16) : (tall ? 17 : 13)); $('ftitle').textContent = !editable ? '표지판 세우기' : zone === 'in' ? '방 꾸미기' : '마당 꾸미기'; $('freset').hidden = !editable; $('fhint').textContent = editable ? '가구를 누른 채 끌면 옮겨져요. 아래에서 누르면 새로 놓여요.' : '표지판을 눌러 세우고 하고 싶은 말을 적어보세요.'; $('hud').hidden = true; $('furn').hidden = false; $('sky').hidden = !editable; furnList(); select(null); if (editable) skyBar(); if (pick) select(pick);
+  const tall = innerWidth < VH(); camSet(zone === 'in' ? Math.PI / 4 : 0, .72, zone === 'in' ? (tall ? 29 : 16) : (tall ? 17 : 13)); $('ftitle').textContent = !editable ? '표지판 세우기' : zone === 'in' ? '방 꾸미기' : '마당 꾸미기'; $('freset').hidden = !editable; $('fhint').textContent = editable ? '가구를 누른 채 끌면 옮겨져요. 아래에서 누르면 새로 놓여요.' : '표지판을 눌러 세우고 하고 싶은 말을 적어보세요.'; $('hud').hidden = true; $('furn').hidden = false; $('sky').hidden = !editable; furnList(); select(null); if (editable) skyBar(); if (pick) select(pick);
 }
 $('fdone').onclick = () => { if (F.sel?.id === 'sign' && $('signt').value.trim() && $('signt').value.trim() !== F.sel.text) $('signf').requestSubmit(); mode = 'play'; $('sky').hidden = true; select(null); me.obj.visible = true; $('furn').hidden = true; $('hud').hidden = false; camSet(...F.back); collide(me.pos); };
 $('freset').onclick = e => { const b = e.currentTarget; if (b.dataset.s) { delete b.dataset.s; b.textContent = '처음으로'; select(null); setLayout(zone, DEFAULTS[zone]); saveLayout(); } else { b.dataset.s = 1; b.textContent = '정말요?'; setTimeout(() => { delete b.dataset.s; b.textContent = '처음으로'; }, 2500); } };
 // 고른 가구 둘레에 돌리기, 색 바꾸기, 상자에 넣기 아이콘을 띄웁니다
 function orbit() {
-  const it = F.sel, box = $('orb'); if (mode !== 'furn' || !it) { box.hidden = true; return; } box.classList.toggle('drag', !!drag); const d = ITEMS[it.id], [w, h] = half(it.id, it.r); v3.set(it.x, it.y + d.h * .5, it.z); const D = cam.position.distanceTo(v3), s = innerHeight / (2 * Math.tan(cam.fov * Math.PI / 360) * D); v3.project(cam);
-  const r = clamp(Math.max(w + h, d.h * .55) * s * .8 + 34, 62, 128), top = Math.max(0, $('sky').hidden ? 0 : $('sky').getBoundingClientRect().bottom), low = $('furn').getBoundingClientRect().top, x = clamp((v3.x + 1) / 2 * innerWidth, r + 30, innerWidth - r - 30), y = clamp((1 - v3.y) / 2 * innerHeight, top + r + 28, Math.max(top + r + 28, low - 40)); box.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
+  const it = F.sel, box = $('orb'); if (mode !== 'furn' || !it) { box.hidden = true; return; } box.classList.toggle('drag', !!drag); const d = ITEMS[it.id], [w, h] = half(it.id, it.r); v3.set(it.x, it.y + d.h * .5, it.z); const D = cam.position.distanceTo(v3), s = VH() / (2 * Math.tan(cam.fov * Math.PI / 360) * D); v3.project(cam);
+  const r = clamp(Math.max(w + h, d.h * .55) * s * .8 + 34, 62, 128), top = Math.max(0, $('sky').hidden ? 0 : $('sky').getBoundingClientRect().bottom), low = $('furn').getBoundingClientRect().top, x = clamp((v3.x + 1) / 2 * innerWidth, r + 30, innerWidth - r - 30), y = clamp((1 - v3.y) / 2 * VH(), top + r + 28, Math.max(top + r + 28, low - 40)); box.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
   const l = [...box.children].filter(b => !b.hidden), A = { 1: [-90], 2: [-145, -35], 3: [-160, -90, -20] }[l.length] || []; l.forEach((b, i) => { const a = A[i] * Math.PI / 180; b.style.left = (Math.cos(a) * r).toFixed(1) + 'px'; b.style.top = (Math.sin(a) * r).toFixed(1) + 'px'; });
 }
 $('srot').onclick = () => { const it = F.sel, o = [it.x, it.z, it.r]; it.r = (it.r + 1) & 3; const [w, h] = half(it.id, it.r); if (zone === 'in') { it.x = clamp(it.x, -ROOM + w, ROOM - w); it.z = clamp(it.z, -ROOM + h, ROOM - h); } if (!fits(it, zone)) { [it.x, it.z, it.r] = o; toast('여기서는 돌릴 자리가 부족해요'); } settle(zone); select(it); saveIt(it); };
@@ -390,7 +398,7 @@ async function sheet(file) { // 크기를 맞추고, 투명하지 않은 그림�
   if (clear < 20) { const seen = new Uint8Array(W * H), q = []; const p = i => { if (!seen[i] && Math.min(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]) > 240) { seen[i] = 1; q.push(i); } }; for (let x = 0; x < W; x++) { p(x); p((H - 1) * W + x); } for (let y = 0; y < H; y++) { p(y * W); p(y * W + W - 1); } while (q.length) { const i = q.pop(), x = i % W; d[i * 4 + 3] = 0; if (x) p(i - 1); if (x < W - 1) p(i + 1); if (i >= W) p(i - W); if (i < W * (H - 1)) p(i + W); } g.putImageData(D, 0, 0); }
   return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(), 'image/png'));
 }
-const openWard = () => { closePops(); jset(0, 0); mode = 'ward'; me.speed = 0; F.back = [C.tYaw, Math.max(.1, C.tPitch), C.tDist]; me.h = C.yaw; me.act = null; camSet(C.yaw, .1, innerWidth < innerHeight ? 4.1 : 3.6); F.was = JSON.stringify([look.w, wear]); hud.hidden = true; $('ward').hidden = false; wardrobe(); };
+const openWard = () => { closePops(); jset(0, 0); mode = 'ward'; me.speed = 0; F.back = [C.tYaw, Math.max(.1, C.tPitch), C.tDist]; me.h = C.yaw; me.act = null; camSet(C.yaw, .1, innerWidth < VH() ? 4.1 : 3.6); F.was = JSON.stringify([look.w, wear]); hud.hidden = true; $('ward').hidden = false; wardrobe(); };
 $('wdone').onclick = () => { mode = 'play'; $('ward').hidden = true; hud.hidden = false; camSet(C.tYaw, F.back[1], F.back[2]); if (JSON.stringify([look.w, wear]) !== F.was) setTimeout(() => { act(me, 'spin'); net.act('spin'); }, 350); }; // 갈아입었으면 빙글
 
 // ---------- 함께 접속 (이 페이지를 함께 연 사람들) ----------
@@ -502,7 +510,7 @@ const slide = (id, v, live, done) => { const r = $(id), ui = () => r.style.setPr
 slide('mvol', store.get('mvol', .17), v => { bgm.volume(v); tune.volume(v); }, v => store.set('mvol', v)); slide('vol', snd.volume(), v => snd.volume(v), v => { store.set('vol', v); snd.play('enter', .8); });
 // 노래가 나오는 작은 화면: 끌어서 옮기고, ✕를 누르면 노래도 꺼집니다
 // 옆 끝까지 밀면 손잡이만 남고 쏙 들어갑니다. 들어가 있는 동안 노래는 쉬고, 손잡이를 누르거나 끌면 다시 나와 이어집니다
-{ const tab = $('tvtab'), put = (x, y) => { tv.style.left = x + 'px'; tv.style.top = clamp(y, 6, Math.max(6, innerHeight - tv.offsetHeight - 6)) + 'px'; tv.style.right = tv.style.bottom = 'auto'; }, inside = x => clamp(x, 6, Math.max(6, innerWidth - tv.offsetWidth - 6)), keep = () => { const r = tv.getBoundingClientRect(); store.set('tv', [inside(r.left) / innerWidth, r.top / innerHeight]); }, at = store.get('tv', null); if (Array.isArray(at)) put(inside(num(at[0]) * innerWidth), num(at[1]) * innerHeight);
+{ const tab = $('tvtab'), put = (x, y) => { tv.style.left = x + 'px'; tv.style.top = clamp(y, 6, Math.max(6, VH() - tv.offsetHeight - 6)) + 'px'; tv.style.right = tv.style.bottom = 'auto'; }, inside = x => clamp(x, 6, Math.max(6, innerWidth - tv.offsetWidth - 6)), keep = () => { const r = tv.getBoundingClientRect(); store.set('tv', [inside(r.left) / innerWidth, r.top / VH()]); }, at = store.get('tv', null); if (Array.isArray(at)) put(inside(num(at[0]) * innerWidth), num(at[1]) * VH());
   const tuck = side => { const y = tv.getBoundingClientRect().top; hid = side; tv.dataset.side = side < 0 ? 'l' : 'r'; tv.classList.add('hid'); put(side < 0 ? -tv.offsetWidth - 2 : innerWidth + 2, y); tab.setAttribute('aria-label', '노래 화면 꺼내기'); clearTimeout(tryT); bgm.off(); musUI(); };
   const pull = () => { const y = tv.getBoundingClientRect().top, l = hid < 0; hid = 0; tv.classList.remove('hid'); put(l ? 6 : innerWidth - tv.offsetWidth - 6, y); keep(); bgm.on(); check(); musUI(); };
   const h = $('tvh'); let g = null; h.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; const r = tv.getBoundingClientRect(); g = [e.clientX - r.left, e.clientY - r.top]; tv.classList.add('drag'); h.setPointerCapture(e.pointerId); }); h.addEventListener('pointermove', e => { if (g) put(clamp(e.clientX - g[0], 58 - tv.offsetWidth, innerWidth - 58), e.clientY - g[1]); });
